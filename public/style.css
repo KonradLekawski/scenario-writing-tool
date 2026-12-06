@@ -132,3 +132,25 @@ dialog .actions { justify-content: end; margin-top: 8px; }
   .top { gap: 6px; flex-wrap: wrap; }
   .top-actions { flex: 1 1 100%; justify-content: space-between; }
 }
+
+.writing-area { min-width: 0; }
+.workspace.is-focusing { grid-template-columns: minmax(0, 1fr); }
+.is-focusing .nav, .is-focusing .assistant { display: none; }
+#focus-bar {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 18px clamp(24px, 4vw, 62px) 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+}
+#focus-bar label { font-size: .9rem; font-weight: 650; }
+#focus-bar input { margin-top: 5px; font-weight: 400; }
+#inspiration { width: min(94vw, 680px); max-height: 85dvh; }
+#inspiration .editor-heading { margin-bottom: 14px; }
+#motif-results article { border-top: 1px solid var(--line); padding: 14px 0; }
+#motif-results a { display: block; color: var(--accent); margin: 0 0 8px; }
+@media (max-width: 620px) {
+  #focus-bar { grid-template-columns: minmax(0, 1fr); }
+  .top-actions { flex-wrap: wrap; }
+}

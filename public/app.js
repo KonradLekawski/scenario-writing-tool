@@ -1,3 +1,4 @@
+import { setupInspiration } from './writing-tools.js';
 import { formatShortcut, setupCommands } from './commands.js';
 import { renderOutline } from './outline.js';
 import { renderRelationshipMap } from './relations.js';
@@ -31,12 +32,59 @@ let saving;
 let busy = false;
 let reply;
 let create;
+let focusing = false;
+
+function keepNote(title, body) {
+  const project = active();
+  if (!project) return;
+  project.notes.push({ id: id(), title, body });
+  mutate();
+  if (view === 'notes') render();
+}
+
+const openInspiration = setupInspiration(keepNote);
+$('motif-open').addEventListener('click', () => openInspiration());
+$('focus-motif').addEventListener('click', () => openInspiration(true));
+$('focus-capture').addEventListener('click', () => {
+  openCreator('Odłóż pomysł do notatek', title => {
+    keepNote(title, '');
+    requestAnimationFrame(() => $('editor').querySelector('.manuscript')?.focus());
+  }, 'Zapisz w notatkach');
+});
+
+function updateFocusLayout() {
+  $('focus-bar').hidden = !focusing;
+  document.querySelector('.workspace').classList.toggle('is-focusing', focusing);
+  $('focus-toggle').setAttribute('aria-pressed', String(focusing));
+  $('focus-toggle').textContent = focusing ? 'Zakończ skupienie' : 'Skupienie';
+}
+
+function toggleFocus() {
+  if (!active()) return;
+  focusing = !focusing;
+  if (focusing && view !== 'chapters') view = 'story';
+  if (focusing && view === 'chapters' && !active().chapters.length) view = 'story';
+  render();
+  if (focusing) $('focus-goal').focus();
+  else $('focus-toggle').focus();
+}
+
+$('focus-toggle').addEventListener('click', toggleFocus);
+for (const [fieldId, key] of [['focus-goal', 'goal'], ['focus-next', 'next']]) {
+  $(fieldId).addEventListener('input', event => {
+    const project = active();
+    project.focus ??= { goal: '', next: '' };
+    project.focus[key] = event.target.value;
+    mutate();
+  });
+}
 
 const { open: openCommands } = setupCommands(getCommands);
 $('open-commands').addEventListener('click', openCommands);
 $('open-commands').querySelector('kbd').textContent = formatShortcut('Mod+K');
 
 function showSection(section) {
+  if (section !== 'story' && section !== 'chapters') focusing = false;
   view = section;
   render();
   $('editor').focus();
@@ -58,17 +106,18 @@ function getCommands() {
   if (!project) return commands;
   return commands.concat(
     [
+      { id: 'focus', label: focusing ? 'Zakończ skupienie' : 'Włącz skupienie', detail: 'Edytor i cel sesji', run: toggleFocus },
+      { id: 'motif', label: 'Pokaż jeden wątek', detail: 'Szybka inspiracja ze źródłem', run: () => openInspiration(true) },
+      { id: 'motif-library', label: 'Biblioteka wątków', detail: 'Szukaj inspiracji w istniejących dziełach', run: () => openInspiration() },
       { id: 'save', label: 'Zapisz teraz', detail: 'Zapis lokalny', shortcut: 'Mod+S', run: save },
       { id: 'new-chapter', label: 'Dodaj rozdział', detail: 'Spis rozdziałów', shortcut: 'Mod+Shift+Enter', run: () => newChapter(project) },
       { id: 'write', label: 'Przejdź do pisania', detail: 'Ustaw kursor w edytorze', shortcut: 'Mod+Shift+Y', run: () => {
         if (view !== 'chapters' || !chapter()) showSection('story');
         $('editor').querySelector('.manuscript')?.focus();
       } },
-      { id: 'assistant', label: 'Przejdź do asystenta fabuły', detail: 'Wskazówki dla asystenta', run: () => {
-        const panel = $('assistant-title');
-        panel.scrollIntoView({ block: 'center' });
-        (ai ? $('prompt') : panel).focus({ preventScroll: true });
-      } },
+      { id: 'assistant', label: 'Przejdź do asystenta fabuły', detail: 'Wskazówki dla asystenta', run: () => showAssistant() },
+      { id: 'draft-dialogue', label: 'Napisz szkic dialogu', detail: 'Asystent fabuły', run: () => showAssistant('dialogue') },
+      { id: 'story-audit', label: 'Wykryj poważne problemy w fabule', detail: 'Audyt spójności całego projektu', run: () => showAssistant('audit') },
       { id: 'export', label: 'Pobierz kopię projektów', detail: 'Eksport JSON', run: () => $('export').click() },
     ],
     Object.entries(titles).map(([section, title]) => ({
@@ -144,9 +193,10 @@ window.addEventListener('beforeunload', event => {
   if (saved !== changed) event.preventDefault();
 });
 
-function openCreator(title, action) {
+function openCreator(title, action, submit = 'Utwórz') {
   create = action;
   $('dialog-title').textContent = title;
+  $('create-form').querySelector('.primary').textContent = submit;
   $('new-name').value = '';
   $('new-dialog').showModal();
   $('new-name').focus();
@@ -166,6 +216,7 @@ $('retry').addEventListener('click', save);
 
 function newProject() {
   openCreator('Nowy projekt', name => {
+    focusing = false;
     projectId = id();
     projects.push({ id: projectId, name, synopsis: '', chapters: [], characters: [], relations: [], notes: [] });
     view = 'story';
@@ -176,6 +227,7 @@ function newProject() {
 }
 $('new-project').addEventListener('click', newProject);
 $('project-list').addEventListener('change', event => {
+  focusing = false;
   projectId = event.target.value;
   localStorage.setItem('scenarioProject', projectId);
   chapterId = undefined;
@@ -391,6 +443,20 @@ function renderRelations(main, project) {
   drawMap();
 }
 
+function showAssistant(mode) {
+  if (focusing) {
+    focusing = false;
+    updateFocusLayout();
+  }
+  if (mode) {
+    $('mode').value = mode;
+    $('mode').dispatchEvent(new Event('change'));
+  }
+  const panel = $('assistant-title');
+  panel.scrollIntoView({ block: 'center' });
+  (ai ? $('prompt') : panel).focus({ preventScroll: true });
+}
+
 function renderAssistant() {
   const project = active();
   const item = view === 'chapters' ? chapter() : undefined;
@@ -401,6 +467,13 @@ function renderAssistant() {
   $('ask').disabled = !project || !ai || busy;
   $('mode').disabled = !project || !ai || busy;
   $('prompt').disabled = !project || !ai || busy;
+  $('dialogue-style').disabled = !project || !ai || busy;
+  const mode = $('mode').value;
+  $('dialogue-label').hidden = mode !== 'dialogue';
+  $('dialogue-style').hidden = mode !== 'dialogue';
+  $('ai-disclosure').textContent = mode === 'audit'
+    ? 'OpenAI otrzyma zarys, postacie, relacje oraz treść lub fragmenty rozdziałów z całego projektu.'
+    : 'OpenAI otrzyma kontekst projektu i tekst bieżącego rozdziału.';
   const current = reply?.project === project?.id && reply?.chapter === item?.id ? reply : undefined;
   $('answer-box').hidden = !current;
   $('answer').textContent = current?.answer || '';
@@ -408,7 +481,14 @@ function renderAssistant() {
   $('keep-answer').textContent = current?.kept ? 'Zapisano w notatkach' : 'Zapisz w notatkach';
 }
 
-$('mode').addEventListener('change', () => { $('prompt').required = $('mode').value === 'custom'; });
+$('mode').addEventListener('change', () => {
+  const mode = $('mode').value;
+  $('prompt').required = mode === 'custom';
+  $('prompt').placeholder = mode === 'dialogue' ? 'Np. Kto mówi, czego chce i co ukrywa?' :
+    mode === 'audit' ? 'Np. sprawdź, czy gracz może znać sekret przed finałem.' :
+    'Np. Jak pokazać konflikt tych postaci przez decyzję gracza?';
+  renderAssistant();
+});
 $('assist').addEventListener('submit', async event => {
   event.preventDefault();
   if (busy || !active() || !ai) return;
@@ -427,9 +507,12 @@ $('assist').addEventListener('submit', async event => {
   $('ai-status').textContent = 'Asystent przygotowuje odpowiedź…';
   try {
     if (!await save()) throw new Error('Zapisz projekt przed wysłaniem pytania.');
-    const result = await api('/api/assist', 'POST', { project, chapter: item?.id, mode, prompt });
+    const result = await api('/api/assist', 'POST', { project, chapter: item?.id, mode, prompt, style: $('dialogue-style').value });
     if (projectId === project) reply = { project, chapter: item?.id, title, answer: result.answer };
-    $('ai-status').textContent = result.incomplete ? 'OpenAI zwróciło częściową odpowiedź.' : '';
+    $('ai-status').textContent = [
+      result.incomplete ? 'OpenAI zwróciło częściową odpowiedź.' : '',
+      result.abbreviated ? 'Audyt objął skrócone fragmenty rozdziałów.' : '',
+    ].filter(Boolean).join(' ');
   } catch (error) {
     $('ai-status').textContent = error.message;
   } finally {
@@ -452,6 +535,11 @@ function render() {
   selectOptions($('project-list'), project ? projects.map(item => [item.id, item.name || 'Bez tytułu']) : [['', 'Brak projektów']], projectId || '');
   $('project-list').disabled = !project;
   $('export').disabled = !project;
+  $('focus-toggle').disabled = !project;
+  $('motif-open').disabled = !project;
+  $('focus-goal').value = project?.focus?.goal || '';
+  $('focus-next').value = project?.focus?.next || '';
+  updateFocusLayout();
   const main = $('editor');
   main.replaceChildren();
   if (!project) {

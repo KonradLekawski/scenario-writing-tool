@@ -48,3 +48,17 @@ Repozytorium zawiera trzy role projektowe w `.codex/agents/`. W kolejnych sesjac
 | Kategoria, tytuł i status w spisie | Teoria information foraging opisuje, jak widoczne wskazówki pomagają ocenić, gdzie szukać potrzebnej informacji. Wyniki wyszukiwania pokazują atrybuty rozdziału przy jego tytule. [Pirolli i Card, 1999](https://doi.org/10.1037/0033-295X.106.4.643) |
 
 Testy techniczne sprawdzają wyszukiwanie, skróty, edycję i zapis. Skuteczność UX można zweryfikować osobno. Na tym samym testowym scenariuszu porównaj poprzednią i bieżącą wersję w trzech zadaniach: ustal kierunek wskazanej relacji, otwórz rozdział według kategorii, dodaj rozdział podczas pisania. Zapisz czas, poprawność i błędne akcje. Zmieniaj kolejność wersji między uczestnikami, aby ograniczyć efekt uczenia się.
+
+## Sesja pisania
+
+Włącz **Skupienie** na czas pracy nad jedną sceną. Zapisz konkretny cel, np. „dopisać rozmowę, w której gracz wybiera, komu zaufać”. Poboczną myśl możesz odłożyć do notatek. Przed przerwą zapisz jedno działanie, od którego zaczniesz po powrocie. Cel i następny krok zapisują się w projekcie. Ukrycie nawigacji ogranicza przełączanie kontekstu. Podstawą tej decyzji są badania nad utrzymywaniem uwagi na poprzednim zadaniu po zmianie kontekstu. [Leroy, 2009](https://doi.org/10.1016/j.obhdp.2009.04.002)
+
+Możesz zastosować własną regułę „jeśli utknę, otworzę jeden wątek, zapiszę decyzję i wrócę do sceny”. Badania nad planami „jeśli–to” wspierają formę tej reguły. Skuteczność konkretnego przepływu pracy w aplikacji wymaga osobnego pomiaru. [Gollwitzer i Sheeran, 2006](https://doi.org/10.1016/S0065-2601(06)38002-1)
+
+Biblioteka startowa zawiera 20 motywów z istniejących dzieł. Każdy ma źródło, krótką parafrazę i pytanie pomagające użyć mechanizmu we własnej grze. Biblioteka działa bez klucza OpenAI. Kolekcję można rozbudować w `public/inspiration-data.js`.
+
+## Dialogi i audyt fabuły
+
+**Napisz szkic dialogu** korzysta ze stylu wybranego w asystencie, otwartego rozdziału i opisu postaci. Wskazówki mogą określać rozmówców, stawkę i to, co każda strona ukrywa.
+
+**Wykryj poważne problemy w fabule** prosi model o wskazanie wagi, miejsca, przesłanek i możliwej poprawki. Dla długich projektów serwer zachowuje kolejność i przekazuje dostępne fragmenty z początku oraz końca rozdziałów. Interfejs oznacza skróconą analizę. Raport jest materiałem do redakcji. Model może przeoczyć problem lub zinterpretować celową niejasność jako sprzeczność.
