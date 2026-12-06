@@ -18,7 +18,7 @@ Skopiuj `.env.example` do `.env`, ustaw `OPENAI_API_KEY` i uruchom serwer ponown
 
 Wybierz poprawki, pomysły, kontrolę spójności, wybory gracza lub własne pytanie. Po kliknięciu **Wyślij do OpenAI** serwer przesyła tytuł projektu, zarys, plan rozdziałów, postacie, relacje i treść otwartego rozdziału. Możesz zachować odpowiedź jako osobną notatkę. Edytor i zapis działają również bez klucza API.
 
-`npm run check` sprawdza składnię serwera i klienta. `npm test` uruchamia testy importu, limitów i kopii.
+`npm run check` sprawdza składnię serwera i klienta. `npm test` uruchamia testy audytu, szkiców dialogów, importu, limitów i kopii.
 
 ## Praca z klawiaturą
 
@@ -55,13 +55,15 @@ Włącz **Skupienie** na czas pracy nad jedną sceną. Zapisz konkretny cel, np.
 
 Możesz zastosować własną regułę „jeśli utknę, otworzę jeden wątek, zapiszę decyzję i wrócę do sceny”. Badania nad planami „jeśli–to” wspierają formę tej reguły. Skuteczność konkretnego przepływu pracy w aplikacji wymaga osobnego pomiaru. [Gollwitzer i Sheeran, 2006](https://doi.org/10.1016/S0065-2601(06)38002-1)
 
-Biblioteka zawiera 86 kart opartych na 53 dziełach i wydaniach źródłowych. Każda karta omawia sytuację, eskalację i punkt zwrotny oraz proponuje do wykorzystania decyzję gracza z konsekwencją. Wyszukiwanie obejmuje całą kartę i premiuje trafienia w tytule wątku lub dzieła. Zawęź bieżący widok po archiwum albo dziele i wybierz trafność lub kolejność alfabetyczną. Szybka podpowiedź otwiera od razu analizę. Rozwiń **Zaplanuj własną scenę**, aby zapisać w notatkach jej cel, przeszkodę, wybór i konsekwencję razem ze źródłem. Nowe karty dodawaj do `public/inspiration-expanded.js`. Biblioteka działa bez klucza OpenAI.
+Biblioteka zawiera 86 kart opartych na 53 dziełach i wydaniach źródłowych. Każda karta omawia sytuację, eskalację i punkt zwrotny oraz proponuje do wykorzystania decyzję gracza z konsekwencją. Wyszukiwanie obejmuje całą kartę i premiuje trafienia w tytule wątku lub dzieła. Zawęź bieżący widok po archiwum albo dziele i wybierz trafność lub kolejność alfabetyczną. Szybka podpowiedź otwiera od razu analizę. Rozwiń **Zaplanuj własną scenę**, aby zapisać w notatkach jej cel, przeszkodę, wybór i konsekwencję razem ze źródłem. Włącz **Tylko studia przypadku**, aby zobaczyć sześć rozbudowanych kart. Każda prowadzi przez trzy zdarzenia powiązane przyczynowo i odsyła do konkretnych miejsc w dziele. Interpretacja jest oznaczona osobno. Wypróbuj dwie decyzje gracza, porównaj skutek natychmiastowy i późniejszy, a następnie przenieś wybrany wariant do planu sceny. Formularz zachowuje uprzednio wpisane wartości. Nowe karty dodawaj do `public/inspiration-expanded.js`, a studia do `public/inspiration-studies.js`. Biblioteka działa bez klucza OpenAI.
 
 ## Dialogi i audyt fabuły
 
-**Napisz szkic dialogu** korzysta ze stylu wybranego w asystencie, otwartego rozdziału i opisu postaci. Wskazówki mogą określać rozmówców, stawkę i to, co każda strona ukrywa.
+**Napisz szkic dialogu** korzysta ze stylu, bieżącego rozdziału i opisu postaci. W planie podaj cel rozmowy, napięcie lub sekret, długość oraz do sześciu rozmówców. Dla każdej postaci możesz dobrać osobny głos i dopisać wskazówkę. Szkic rozdziela kwestie, decyzje gracza, reakcje, konsekwencje i założenia. Możesz zachować go w notatkach albo dopisać na końcu bieżącego rozdziału. Generowanie dialogu wymaga `OPENAI_API_KEY`.
 
-**Wykryj poważne problemy w fabule** prosi model o wskazanie wagi, miejsca, przesłanek i możliwej poprawki. Dla długich projektów serwer zachowuje kolejność i przekazuje dostępne fragmenty z początku oraz końca rozdziałów. Interfejs oznacza skróconą analizę. Raport jest materiałem do redakcji. Model może przeoczyć problem lub zinterpretować celową niejasność jako sprzeczność.
+**Wykryj poważne problemy w fabule** pokazuje poziom wagi, zakres sprawdzenia dla każdego rozdziału, przesłanki i proponowaną poprawkę. Dla długich projektów serwer zachowuje kolejność i przekazuje dostępne fragmenty z początku oraz końca rozdziałów. Sprawdza dosłowne cytaty w materiale użytym do analizy. Jeśli przegląd był niepełny albo brakuje dwóch odrębnych, zweryfikowanych cytatów, ustalenie pozostaje hipotezą. Kliknięcie cytatu otwiera rozdział i zaznacza go, jeśli nadal jest w tekście. Raport jest materiałem do redakcji. Model może przeoczyć problem lub zinterpretować celową niejasność jako sprzeczność.
+
+**Lokalna kontrola reguł** działa bez klucza i bez przesyłania tekstu do OpenAI. Wykrywa znaczniki robocze, identyczne dłuższe akapity oraz puste rozdziały oznaczone jako gotowe. Wybierz ten sposób również przy skonfigurowanym API, jeśli chcesz wykonać tylko kontrolę lokalną.
 
 ## Kopia zdalna przez folder synchronizacji
 

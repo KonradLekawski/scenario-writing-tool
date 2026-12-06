@@ -7,7 +7,7 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
-    "check": "node --check server.js && node --check public/app.js && node --check public/outline.js && node --check public/relations.js && node --check public/commands.js && node --check public/writing-tools.js && node --check public/inspiration-data.js && node --check public/inspiration-expanded.js && node --check public/productivity.js && node --check workspace-store.js",
-    "test": "node --test workspace-store.test.js"
+    "check": "node --check server.js && node --check public/app.js && node --check public/outline.js && node --check public/relations.js && node --check public/commands.js && node --check public/writing-tools.js && node --check public/inspiration-data.js && node --check public/inspiration-expanded.js && node --check public/productivity.js && node --check workspace-store.js && node --check dialogue-draft.js && node --check story-audit.js && node --check public/dialogue.js && node --check public/audit-report.js && node --check public/inspiration-studies.js",
+    "test": "node --test"
   }
 }

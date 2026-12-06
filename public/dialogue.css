@@ -1,0 +1,161 @@
+#dialogue-brief {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 6px 0 2px;
+}
+
+#dialogue-brief fieldset {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+
+#dialogue-brief legend {
+  padding: 0 4px;
+  font-size: .9rem;
+  font-weight: 730;
+}
+
+#dialogue-brief .dialogue-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  font-size: .82rem;
+}
+
+.dialogue-field input,
+.dialogue-field select {
+  min-width: 0;
+  padding: 7px 8px;
+  font-weight: 400;
+}
+
+.dialogue-picker {
+  display: grid;
+  gap: 6px;
+}
+
+.dialogue-picker > button {
+  justify-self: start;
+  padding: 5px 8px;
+  font-size: .82rem;
+}
+
+.dialogue-hint {
+  margin: 0;
+}
+
+.dialogue-selected {
+  display: grid;
+  gap: 8px;
+}
+
+.dialogue-selected:empty {
+  display: none;
+}
+
+.dialogue-speaker {
+  display: grid;
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+}
+
+.dialogue-speaker-heading {
+  display: flex;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+
+.dialogue-speaker-heading button {
+  padding: 3px 6px;
+  font-size: .82rem;
+}
+
+.dialogue-draft-content {
+  display: grid;
+  gap: 14px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+
+.dialogue-draft-content p,
+.dialogue-draft-content h4,
+.dialogue-draft-content ol,
+.dialogue-draft-content ul {
+  margin: 0;
+}
+
+.dialogue-setup {
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+}
+
+.dialogue-draft-section,
+.dialogue-branches {
+  display: grid;
+  gap: 6px;
+}
+
+.dialogue-draft-content .dialogue-lines {
+  display: grid;
+  gap: 3px;
+  list-style: none;
+  padding: 0;
+}
+
+.dialogue-lines li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dialogue-lines li strong {
+  font-size: .84rem;
+  color: var(--accent);
+}
+
+.dialogue-lines li span {
+  white-space: pre-wrap;
+}
+
+.dialogue-branch {
+  display: grid;
+  gap: 5px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+}
+
+.dialogue-branch p {
+  font-size: .88rem;
+}
+
+.dialogue-assumptions summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.dialogue-assumptions ul {
+  padding-left: 1.15rem;
+}
+
+.dialogue-draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}

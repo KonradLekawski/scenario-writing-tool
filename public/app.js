@@ -1,3 +1,5 @@
+import { setupDialogue } from './dialogue.js';
+import { evidenceRange, renderAudit } from './audit-report.js';
 import { setupProductivity } from './productivity.js';
 import { setupInspiration } from './writing-tools.js';
 import { formatShortcut, setupCommands } from './commands.js';
@@ -35,6 +37,29 @@ let reply;
 let create;
 let focusing = false;
 let importing = false;
+const audits = new Map();
+const storyRevisions = new Map();
+const currentRevision = project => storyRevisions.get(project) || 0;
+
+const dialogueUI = setupDialogue({
+  brief: $('dialogue-brief'),
+  draft: $('dialogue-draft'),
+  onSave: draftText => {
+    if (!reply?.dialogue || reply.kept || reply.project !== projectId) return;
+    reply.kept = true;
+    keepNote(reply.title, draftText);
+    renderAssistant();
+  },
+  onInsert: draftText => {
+    const item = view === 'chapters' ? chapter() : undefined;
+    if (!reply?.dialogue || reply.inserted || reply.project !== projectId || !item || reply.chapter !== item.id) return;
+    item.body += (item.body.trim() ? '\n\n' : '') + draftText;
+    reply.inserted = true;
+    mutate();
+    render();
+    $('editor').querySelector('.manuscript')?.focus();
+  },
+});
 
 const productivity = setupProductivity(() => ({ project: active(), focusing }));
 $('productivity-open').addEventListener('click', productivity.open);
@@ -114,7 +139,7 @@ function keepNote(title, body) {
   const project = active();
   if (!project) return;
   project.notes.push({ id: id(), title, body });
-  mutate();
+  mutate(false);
   if (view === 'notes') render();
 }
 
@@ -157,7 +182,7 @@ for (const [fieldId, key] of [['focus-goal', 'goal'], ['focus-next', 'next']]) {
     const project = active();
     project.focus ??= { goal: '', next: '' };
     project.focus[key] = event.target.value;
-    mutate();
+    mutate(false);
   });
 }
 
@@ -273,8 +298,13 @@ async function api(path, method = 'GET', data) {
   return result;
 }
 
-function mutate() {
+function mutate(affectsAudit = true) {
   changed++;
+  if (affectsAudit && projectId) {
+    storyRevisions.set(projectId, currentRevision(projectId) + 1);
+    const stale = $('audit-report').querySelector('.audit-stale');
+    if (stale) stale.hidden = false;
+  }
   $('save-status').textContent = 'Niezapisane zmiany';
   clearTimeout(timer);
   timer = setTimeout(save, 450);
@@ -567,35 +597,76 @@ function showAssistant(mode) {
   }
   const panel = $('assistant-title');
   panel.scrollIntoView({ block: 'center' });
-  (ai ? $('prompt') : panel).focus({ preventScroll: true });
+  (ai ? $('prompt') : mode === 'audit' ? $('ask') : panel).focus({ preventScroll: true });
+}
+
+function openEvidence(chapterId, quote) {
+  const item = active()?.chapters.find(entry => entry.id === chapterId);
+  if (!item) return;
+  showChapter(item);
+  const input = $('editor').querySelector('.manuscript');
+  const range = evidenceRange(item.body, quote);
+  input.focus();
+  if (range) input.setSelectionRange(...range);
+  else if (quote) $('ai-status').textContent = 'Cytatu nie ma już w tekście rozdziału.';
+}
+
+function keepFinding(finding, chapters) {
+  const evidence = finding.evidence.map(item =>
+    [chapters.get(item.chapterId)?.title || 'Rozdział', item.quote].filter(Boolean).join(' — '));
+  keepNote('Audyt · ' + finding.title, [
+    finding.reason, 'Skutek: ' + finding.impact, 'Proponowana poprawka: ' + finding.fix, ...evidence,
+  ].join('\n\n'));
 }
 
 function renderAssistant() {
   const project = active();
   const item = view === 'chapters' ? chapter() : undefined;
-  $('context').textContent = item ? 'Rozdział · ' + (item.title || 'Bez tytułu') :
+  const mode = $('mode').value;
+  const audit = mode === 'audit';
+  const dialogue = mode === 'dialogue';
+  const localAudit = audit && (!ai || $('audit-source').value === 'local');
+  const canRun = Boolean(project && (ai || audit) && !busy);
+  $('audit-source-label').hidden = !audit || !ai;
+  $('audit-source').hidden = !audit || !ai;
+  $('audit-source').disabled = !project || busy || !ai;
+  $('context').textContent = audit && project ? 'Cały projekt · ' + project.name :
+    item ? 'Rozdział · ' + (item.title || 'Bez tytułu') :
     project ? 'Projekt · ' + (project.name || 'Bez tytułu') : 'Wybierz projekt.';
   $('ai-config').hidden = ai;
-  $('ai-disclosure').hidden = !ai;
-  $('ask').disabled = !project || !ai || busy;
-  $('mode').disabled = !project || !ai || busy;
-  $('prompt').disabled = !project || !ai || busy;
-  $('dialogue-style').disabled = !project || !ai || busy;
-  const mode = $('mode').value;
-  $('dialogue-label').hidden = mode !== 'dialogue';
-  $('dialogue-style').hidden = mode !== 'dialogue';
-  $('ai-disclosure').textContent = mode === 'audit'
+  $('ai-disclosure').hidden = !ai || localAudit;
+  $('ask').disabled = !canRun;
+  $('ask').textContent = audit ? (localAudit ? 'Uruchom audyt lokalny' : 'Wyślij do OpenAI i uruchom audyt') : 'Wyślij do OpenAI';
+  $('mode').disabled = !project || busy;
+  $('prompt').disabled = !project || !ai || busy || localAudit;
+  $('dialogue-style').disabled = !canRun;
+  $('dialogue-label').hidden = !dialogue;
+  $('dialogue-style').hidden = !dialogue;
+  $('ai-disclosure').textContent = audit
     ? 'OpenAI otrzyma zarys, postacie, relacje oraz treść lub fragmenty rozdziałów z całego projektu.'
     : 'OpenAI otrzyma kontekst projektu i tekst bieżącego rozdziału.';
-  const current = reply?.project === project?.id && reply?.chapter === item?.id ? reply : undefined;
-  $('answer-box').hidden = !current;
+  dialogueUI.setContext({ project, visible: dialogue, disabled: !canRun });
+  const result = audit ? audits.get(project?.id) : undefined;
+  const current = reply?.project === project?.id && reply?.chapter === item?.id && reply?.mode === mode ? reply : undefined;
+  $('answer-box').hidden = !current && !result;
+  $('answer').hidden = Boolean(result || current?.dialogue);
   $('answer').textContent = current?.answer || '';
+  $('keep-answer').hidden = Boolean(result || current?.dialogue);
   $('keep-answer').disabled = Boolean(current?.kept);
   $('keep-answer').textContent = current?.kept ? 'Zapisano w notatkach' : 'Zapisz w notatkach';
+  dialogueUI.renderDraft(current?.dialogue || null, {
+    canInsert: Boolean(item), saved: current?.kept, inserted: current?.inserted,
+  });
+  renderAudit($('audit-report'), result?.audit, {
+    stale: Boolean(result && result.revision !== currentRevision(project?.id)),
+    saved: result?.saved, onOpen: openEvidence, onKeep: keepFinding,
+  });
 }
 
+$('audit-source').addEventListener('change', renderAssistant);
 $('mode').addEventListener('change', () => {
   const mode = $('mode').value;
+  $('ai-status').textContent = '';
   $('prompt').required = mode === 'custom';
   $('prompt').placeholder = mode === 'dialogue' ? 'Np. Kto mówi, czego chce i co ukrywa?' :
     mode === 'audit' ? 'Np. sprawdź, czy gracz może znać sekret przed finałem.' :
@@ -604,11 +675,13 @@ $('mode').addEventListener('change', () => {
 });
 $('assist').addEventListener('submit', async event => {
   event.preventDefault();
-  if (busy || !active() || !ai) return;
+  const mode = $('mode').value;
+  if (busy || !active() || !ai && mode !== 'audit') return;
   const project = projectId;
   const item = view === 'chapters' ? chapter() : undefined;
-  const mode = $('mode').value;
-  const prompt = $('prompt').value.trim();
+  const auditSource = mode === 'audit' && (!ai || $('audit-source').value === 'local') ? 'local' : undefined;
+  const prompt = ai && !auditSource ? $('prompt').value.trim() : '';
+  const dialogue = mode === 'dialogue' ? dialogueUI.getRequest() : undefined;
   if (mode === 'custom' && !prompt) {
     $('ai-status').textContent = 'Wpisz pytanie.';
     return;
@@ -617,16 +690,15 @@ $('assist').addEventListener('submit', async event => {
   busy = true;
   reply = undefined;
   renderAssistant();
-  $('ai-status').textContent = 'Asystent przygotowuje odpowiedź…';
+  $('ai-status').textContent = auditSource ? 'Sprawdzanie reguł lokalnie…' : 'Asystent przygotowuje odpowiedź…';
   try {
     if (!await save()) throw new Error('Zapisz projekt przed wysłaniem pytania.');
-    const result = await api('/api/assist', 'POST', { project, chapter: item?.id, mode, prompt, style: $('dialogue-style').value });
+    const revision = currentRevision(project);
+    const result = await api('/api/assist', 'POST', { project, chapter: item?.id, mode, prompt, style: $('dialogue-style').value, dialogue, auditSource });
     if (projectId === project && (mode === 'dialogue' || mode === 'audit')) productivity.record(mode);
-    if (projectId === project) reply = { project, chapter: item?.id, title, answer: result.answer };
-    $('ai-status').textContent = [
-      result.incomplete ? 'OpenAI zwróciło częściową odpowiedź.' : '',
-      result.abbreviated ? 'Audyt objął skrócone fragmenty rozdziałów.' : '',
-    ].filter(Boolean).join(' ');
+    if (result.audit) audits.set(project, { audit: result.audit, revision, saved: new Set() });
+    else if (projectId === project) reply = { project, chapter: item?.id, mode, title, answer: result.answer, dialogue: result.dialogue };
+    $('ai-status').textContent = result.incomplete ? 'Analiza jest częściowa.' : '';
   } catch (error) {
     $('ai-status').textContent = error.message;
   } finally {
@@ -636,9 +708,8 @@ $('assist').addEventListener('submit', async event => {
 });
 $('keep-answer').addEventListener('click', () => {
   if (!reply || reply.kept || reply.project !== projectId) return;
-  active().notes.push({ id: id(), title: reply.title, body: reply.answer });
   reply.kept = true;
-  mutate();
+  keepNote(reply.title, reply.answer);
   if (view === 'notes') render();
   else renderAssistant();
 });

@@ -1,4 +1,5 @@
 import { examples } from './inspiration-data.js';
+import { studies } from './inspiration-studies.js';
 
 const normalize = text => text.toLocaleLowerCase('pl').replaceAll('ł', 'l')
   .normalize('NFD').replace(/\p{M}/gu, '');
@@ -30,9 +31,11 @@ function sourceGroup(label, values, names) {
 function buildEntry(values) {
   const [title, , work, url] = values;
   const host = new URL(url).hostname.replace(/^www\./, '');
+  const study = studies.get(title);
+  const studyWords = study ? [...study.tags, study.reading, study.premise, study.originality] : [];
   return {
-    values, host, title: normalize(title), work: normalize(work),
-    index: normalize(values.filter((_, index) => index !== 3).join(' ')),
+    values, host, study, title: normalize(title), work: normalize(work),
+    index: normalize([...values.filter((_, index) => index !== 3), ...studyWords].join(' ')),
   };
 }
 
@@ -43,6 +46,69 @@ function relevance(entry, query, terms) {
     score += entry.title.includes(term) ? 5 : entry.work.includes(term) ? 3 : 1;
   }
   return score;
+}
+
+function labeledText(label, text) {
+  const paragraph = element('p');
+  paragraph.append(element('strong', label), element('br'), text);
+  return paragraph;
+}
+
+function sourceLink(label, url) {
+  const link = element('a', label);
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
+}
+
+function renderStudy(study, startOpen, useExample) {
+  const details = element('details');
+  details.open = startOpen;
+  details.append(element('summary', 'Otwórz studium przypadku'));
+  details.append(element('p', study.tags.join(' · '), 'muted'));
+
+  const chain = element('ol');
+  for (const [label, event, reference, url] of study.beats) {
+    const beat = element('li');
+    beat.append(labeledText(label, event), sourceLink(reference, url));
+    chain.append(beat);
+  }
+  details.append(element('h4', 'Co dzieje się w utworze'), chain);
+  details.append(labeledText('Interpretacja mechanizmu', study.reading));
+
+  const experiment = element('section');
+  experiment.append(element('h4', 'Autorski wariant gry'), element('p', study.premise));
+  const options = element('div', '', 'actions');
+  options.setAttribute('role', 'group');
+  options.setAttribute('aria-label', 'Drogi gracza');
+  const outcome = element('div');
+  outcome.setAttribute('aria-live', 'polite');
+  const transfer = element('button', 'Użyj wariantu w planie sceny');
+  transfer.type = 'button';
+  transfer.hidden = true;
+  let picked;
+  const buttons = study.branches.map(branch => {
+    const [label, immediate, delayed] = branch;
+    const button = element('button', label);
+    button.type = 'button';
+    button.setAttribute('aria-pressed', 'false');
+    button.addEventListener('click', () => {
+      picked = branch;
+      for (const other of buttons) {
+        other.setAttribute('aria-pressed', String(other === button));
+        other.classList.toggle('primary', other === button);
+      }
+      outcome.replaceChildren(labeledText('Skutek od razu', immediate), labeledText('Skutek później', delayed));
+      transfer.hidden = false;
+    });
+    return button;
+  });
+  options.append(...buttons);
+  transfer.addEventListener('click', () => useExample(study.premise, study.branches, picked));
+  experiment.append(options, outcome, transfer, labeledText('Jak zmienić ten pomysł pod własną grę', study.originality));
+  details.append(experiment);
+  return details;
 }
 
 export function setupInspiration(keep) {
@@ -70,7 +136,11 @@ export function setupInspiration(keep) {
   orderLabel.append(order);
   const filters = element('div', '', 'pair');
   filters.append(sourceLabel, orderLabel);
-  category.closest('.pair').after(filters);
+  const onlyStudies = element('input');
+  onlyStudies.type = 'checkbox';
+  const studyLabel = element('label', '', 'analytics-toggle');
+  studyLabel.append(onlyStudies, 'Tylko studia przypadku');
+  category.closest('.pair').after(filters, studyLabel);
   const categories = [...new Set(examples.map(values => values[1]))].sort();
   category.append(...categories.map(name => new Option(name, name)));
   const pageSize = 8;
@@ -82,11 +152,12 @@ export function setupInspiration(keep) {
   let adaptations;
   let drafts;
 
-  function adaptation(title, work, url, turn, game) {
+  function adaptation(title, work, url, turn, game, study) {
     const details = element('details');
     details.append(element('summary', 'Zaplanuj własną scenę'));
     const form = element('form');
     const draft = drafts.get(title) || {};
+    const inputs = new Map();
     const fields = [
       ['Cel postaci', 'goal', 'Czego postać chce na początku sceny?'],
       ['Przeszkoda i wybór', 'choice', 'Co jej przeszkadza i między czym wybiera gracz?'],
@@ -107,6 +178,7 @@ export function setupInspiration(keep) {
       });
       field.append(input);
       form.append(field);
+      inputs.set(key, input);
     }
     const save = element('button', adaptations.has(title) ? 'Dodano plan do notatek' : 'Dodaj plan do notatek', 'primary');
     save.type = 'submit';
@@ -116,15 +188,15 @@ export function setupInspiration(keep) {
     form.append(save, feedback);
     form.addEventListener('submit', event => {
       event.preventDefault();
-      const inputs = [...form.querySelectorAll('textarea')];
-      const invalid = inputs.find(input => !input.value.trim());
+      const invalid = [...inputs.values()].find(input => !input.value.trim());
       if (invalid) {
         invalid.setCustomValidity('Uzupełnij pole planu sceny.');
         invalid.reportValidity();
         return;
       }
-      const plan = fields.map(([label], index) => label + '\n' + inputs[index].value.trim());
-      const attribution = ['Inspiracja', work, url].join('\n');
+      const plan = fields.map(([label, key]) => label + '\n' + inputs.get(key).value.trim());
+      const references = (study?.beats || []).map(([, , reference, address]) => reference + '\n' + address);
+      const attribution = ['Inspiracja', work, url, ...references].join('\n');
       const context = [turn, game].filter(Boolean).join('\n\n');
       keep('Plan sceny — ' + title, [...plan, attribution, context].filter(Boolean).join('\n\n'));
       adaptations.add(title);
@@ -133,10 +205,26 @@ export function setupInspiration(keep) {
       feedback.textContent = 'Plan sceny jest dostępny w notatkach projektu.';
     });
     details.append(form);
-    return details;
+    const applyExample = (premise, branches, picked) => {
+      const proposed = {
+        goal: premise,
+        choice: branches.map(([label]) => label).join(' / '),
+        outcome: picked.slice(1).join(' '),
+      };
+      for (const [key, input] of inputs) {
+        if (input.value.trim()) continue;
+        input.value = proposed[key];
+        input.setCustomValidity('');
+        draft[key] = proposed[key];
+      }
+      drafts.set(title, draft);
+      details.open = true;
+      inputs.get('goal').focus();
+    };
+    return { details, applyExample };
   }
 
-  function card([title, kind, work, url, summary, question, turn, game]) {
+  function card({ values: [title, kind, work, url, summary, question, turn, game], study }) {
     const node = document.createElement('article');
     const heading = document.createElement('h3');
     heading.textContent = title;
@@ -155,22 +243,23 @@ export function setupInspiration(keep) {
       paragraph.append(heading, document.createElement('br'), text);
       details.append(paragraph);
     }
-    const source = document.createElement('a');
-    source.href = url;
-    source.target = '_blank';
-    source.rel = 'noopener noreferrer';
-    source.textContent = work;
+    const source = sourceLink(work, url);
     const save = document.createElement('button');
     save.type = 'button';
     save.textContent = saved.has(title) ? 'Zapisano' : 'Zachowaj w notatkach';
     save.disabled = saved.has(title);
     save.addEventListener('click', () => {
-      keep(title, [summary, turn, game, question, work, url].filter(Boolean).join('\n\n'));
+      const beats = (study?.beats || []).map(([label, event, reference, address]) =>
+        [label, event, reference, address].join('\n'));
+      keep(title, [summary, turn, game, question, work, url, ...beats, study?.reading].filter(Boolean).join('\n\n'));
       saved.add(title);
       save.disabled = true;
       save.textContent = 'Zapisano';
     });
-    node.append(heading, context, details, source, save, adaptation(title, work, url, turn, game));
+    const plan = adaptation(title, work, url, turn, game, study);
+    node.append(heading, context, details, source);
+    if (study) node.append(renderStudy(study, mode === 'one', plan.applyExample));
+    node.append(save, plan.details);
     return node;
   }
 
@@ -180,6 +269,7 @@ export function setupInspiration(keep) {
     const scope = source.value;
     const matches = [];
     for (const entry of entries) {
+      if (onlyStudies.checked && !entry.study) continue;
       if (category.value && entry.values[1] !== category.value) continue;
       if (scope && scope !== 'host:' + entry.host && scope !== 'work:' + entry.values[2]) continue;
       const score = relevance(entry, query, terms);
@@ -199,7 +289,7 @@ export function setupInspiration(keep) {
     more.hidden = mode === 'one' || shown >= snapshot.length;
     status.textContent = snapshot.length ? `Pasujące wątki: ${snapshot.length}` : 'Brak pasujących wątków.';
     results.replaceChildren(...(mode === 'one' ? (last ? [last] : []) : snapshot.slice(0, shown))
-      .map(entry => card(entry.values)));
+      .map(card));
   }
 
   function showList() {
@@ -219,6 +309,7 @@ export function setupInspiration(keep) {
   category.addEventListener('change', showList);
   source.addEventListener('change', showList);
   order.addEventListener('change', showList);
+  onlyStudies.addEventListener('change', showList);
   draw.addEventListener('click', suggest);
   document.getElementById('motif-all').addEventListener('click', showList);
   more.addEventListener('click', () => {
@@ -236,6 +327,7 @@ export function setupInspiration(keep) {
     drafts = new Map();
     source.value = '';
     order.value = 'rank';
+    onlyStudies.checked = false;
     search.value = '';
     category.value = '';
     showList();

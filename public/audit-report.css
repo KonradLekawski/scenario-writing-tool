@@ -1,0 +1,15 @@
+.audit-coverage { margin: 12px 0; }
+.audit-coverage summary { cursor: pointer; color: var(--accent); }
+.audit-coverage ul { padding-inline-start: 1.15rem; }
+.audit-finding { padding: 14px 0; border-top: 1px solid var(--line); }
+.audit-finding h4 { margin: 7px 0; overflow-wrap: anywhere; }
+.audit-finding blockquote {
+  margin: 9px 0;
+  border-inline-start: 3px solid var(--line);
+  padding-inline-start: 9px;
+  overflow-wrap: anywhere;
+}
+.audit-finding button { max-width: 100%; text-align: start; overflow-wrap: anywhere; }
+.audit-severity { margin: 0; font-weight: 700; }
+.audit-severity[data-severity="critical"], .audit-stale { color: #8d293c; }
+.audit-severity[data-severity="serious"] { color: #76520d; }

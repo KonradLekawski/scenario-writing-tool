@@ -2,7 +2,9 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 
 import { readFileSync } from 'node:fs';
+import { dialogueBrief, dialogueFormat, parseDialogue } from './dialogue-draft.js';
 import { createWorkspaceStore, workspaceError, workspaceLimit } from './workspace-store.js';
+import { auditStory } from './story-audit.js';
 
 const directory = process.env.SCENARIO_DATA_DIR || fileURLToPath(new URL('./data/', import.meta.url));
 const workspace = createWorkspaceStore({ directory, backupDirectory: process.env.SCENARIO_BACKUP_DIR?.trim() });
@@ -12,7 +14,6 @@ const modes = {
   edits: 'Wskaż konkretne poprawki. Dla każdej wyjaśnij powód i zaproponuj wariant.',
   ideas: 'Podaj trzy różne pomysły fabularne z ich konsekwencjami dla gracza.',
   continuity: 'Sprawdź ciągłość, motywacje i chronologię. Odróżnij sprzeczności od otwartych pytań.',
-  audit: 'Przeprowadź rygorystyczny audyt całego przekazanego scenariusza. Szukaj przede wszystkim sprzecznej chronologii, wiedzy bez źródła, niemożliwych decyzji, zerwanej przyczynowości i finałów bez przygotowania. Dla każdego problemu podaj wagę (krytyczny, poważny albo do sprawdzenia), rozdziały i konkretne przesłanki, skutek dla gracza oraz najmniejszą możliwą poprawkę. Oddziel ustalenia od hipotez. Brak fragmentu nie dowodzi sprzeczności. Jeżeli nie widzisz poważnych problemów, wskaż zakres i otwarte pytania.',
   dialogue: 'Napisz roboczy dialog do gry w wybranym stylu. Nadaj rozmówcom odrębne głosy i cele. Użyj krótkich kwestii, imion rozmówców i niedopowiedzeń dostosowanych do sceny. Jeśli pasuje, zaproponuj dwa warianty wypowiedzi gracza i widoczne reakcje. Nowe fakty oznacz jako propozycje, a brakujące założenia wymień pod szkicem.',
   gameplay: 'Zaproponuj cele gracza, wybory i ich konsekwencje dla tej części gry.',
   custom: 'Odpowiedz na polecenie autora.',
@@ -24,6 +25,11 @@ const dialogueStyles = {
   formal: 'formalny, z wyraźną hierarchią',
 };
 const assets = {
+  '/inspiration-studies.js': ['inspiration-studies.js', 'text/javascript'],
+  '/dialogue.js': ['dialogue.js', 'text/javascript'],
+  '/dialogue.css': ['dialogue.css', 'text/css'],
+  '/audit-report.js': ['audit-report.js', 'text/javascript'],
+  '/audit-report.css': ['audit-report.css', 'text/css'],
   '/inspiration-expanded.js': ['inspiration-expanded.js', 'text/javascript'],
   '/productivity.js': ['productivity.js', 'text/javascript'],
   '/writing-tools.js': ['writing-tools.js', 'text/javascript'],
@@ -59,25 +65,6 @@ async function body(request) {
   } catch {
     throw workspaceError(400, 'Nieprawidłowy JSON.');
   }
-}
-
-function excerpts(chapters, budget) {
-  let remaining = budget;
-  const limits = new Map();
-  const byLength = [...chapters].sort((a, b) => a.body.length - b.body.length);
-  byLength.forEach((item, index) => {
-    const allowance = Math.min(item.body.length, Math.floor(remaining / (byLength.length - index)));
-    limits.set(item.id, allowance);
-    remaining -= allowance;
-  });
-  return chapters.map(item => {
-    const limit = limits.get(item.id);
-    const abbreviated = item.body.length > limit;
-    const start = Math.ceil(limit / 2);
-    const body = !abbreviated ? item.body : limit < 2 ? '' :
-      item.body.slice(0, start) + '\n[Pomijamy środek rozdziału]\n' + item.body.slice(-(limit - start));
-    return { title: item.title, category: item.category, status: item.status, body, abbreviated };
-  });
 }
 
 const server = http.createServer(async (request, response) => {
@@ -119,8 +106,19 @@ const server = http.createServer(async (request, response) => {
       return send(200, workspace.importProjects(await body(request)));
     }
     if (method === 'POST' && path === '/api/assist') {
-      if (!key) return send(503, { error: 'Dodaj OPENAI_API_KEY w pliku .env i uruchom serwer ponownie.' });
       const data = await body(request);
+      if (data?.mode === 'audit') {
+        if (typeof data.prompt !== 'string' || data.prompt.length > 3000) {
+          return send(400, { error: 'Wpisz do 3000 znaków.' });
+        }
+        const project = workspace.load().projects.find(item => item.id === data.project);
+        if (!project) return send(404, { error: 'Zapisz projekt przed uruchomieniem audytu.' });
+        return send(200, await auditStory({
+          project, prompt: data.prompt, key: data.auditSource === 'local' ? undefined : key,
+          model: process.env.OPENAI_MODEL || 'gpt-5-mini',
+        }));
+      }
+      if (!key) return send(503, { error: 'Dodaj OPENAI_API_KEY w pliku .env i uruchom serwer ponownie.' });
       if (!data || typeof data.mode !== 'string' || !Object.hasOwn(modes, data.mode) ||
           typeof data.prompt !== 'string' || data.prompt.length > 3000 ||
           data.mode === 'dialogue' && (typeof data.style !== 'string' || !Object.hasOwn(dialogueStyles, data.style))) {
@@ -128,17 +126,16 @@ const server = http.createServer(async (request, response) => {
       }
       const project = workspace.load().projects.find(item => item.id === data.project);
       if (!project) return send(404, { error: 'Zapisz projekt przed wysłaniem pytania.' });
+      const isDialogue = data.mode === 'dialogue';
+      const brief = isDialogue ? dialogueBrief(data.dialogue, project.characters) : undefined;
+      if (isDialogue && !brief) return send(400, { error: 'Uprość brief dialogu lub ponownie wybierz postacie.' });
       const chapter = project.chapters.find(item => item.id === data.chapter);
-      const audit = data.mode === 'audit';
-      const chapterTexts = audit ? excerpts(project.chapters, 36000) : [];
       const context = {
         projekt: project.name, fabuła: project.synopsis.slice(0, 10000),
-        rozdział: !audit && chapter ? { ...chapter, body: chapter.body.slice(0, 30000) } : undefined,
-        tekstyRozdziałów: audit ? chapterTexts : undefined,
+        rozdział: chapter ? { ...chapter, body: chapter.body.slice(0, 30000) } : undefined,
         plan: project.chapters.map(({ title, category, status }) => ({ title, category, status })),
         postacie: project.characters, relacje: project.relations,
       };
-      const abbreviated = chapterTexts.some(item => item.abbreviated);
       const serialized = JSON.stringify(context);
       if (serialized.length > 200000) {
         return send(413, { error: 'Kontekst przekracza limit asystenta. Zmniejsz opisy postaci lub relacji w projekcie.' });
@@ -149,10 +146,12 @@ const server = http.createServer(async (request, response) => {
         signal: AbortSignal.timeout(90000),
         body: JSON.stringify({
           model: process.env.OPENAI_MODEL || 'gpt-5-mini',
-          store: false, max_output_tokens: 3500,
-          instructions: `Jesteś redaktorem scenariuszy gier. Odpowiadaj po polsku. Traktuj scenariusz jako materiał źródłowy, a sugestie przedstawiaj jako propozycje. ${modes[data.mode]}`,
-          input: JSON.stringify({ polecenie: data.prompt, styl: data.mode === 'dialogue' ?
-            dialogueStyles[data.style] : undefined, kontekst: context }),
+          store: false, max_output_tokens: isDialogue ? 5000 : 3500,
+          text: isDialogue ? dialogueFormat : undefined,
+          instructions: `Jesteś redaktorem scenariuszy gier. Odpowiadaj po polsku. Traktuj scenariusz jako materiał źródłowy, a sugestie przedstawiaj jako propozycje. ${modes[data.mode]}${isDialogue ?
+            ' Zadbaj, by każda opcja gracza miała odpowiedź rozmówcy i obserwowalny skutek. Gdy wskazano obsadę, używaj imion podanych rozmówców. Użyj krótkich założeń, by oddzielić dopowiedzenia od faktów.' : ''}`,
+          input: JSON.stringify({ polecenie: data.prompt, styl: isDialogue ? dialogueStyles[data.style] : undefined,
+            brief, kontekst: context }),
         }),
       });
       if (!upstream.ok) return send(502, { error: `OpenAI zwróciło błąd HTTP ${upstream.status}. Sprawdź klucz, model i limity API.` });
@@ -160,7 +159,12 @@ const server = http.createServer(async (request, response) => {
       const answer = (result.output || []).flatMap(item => item.content || [])
         .filter(item => item.type === 'output_text').map(item => item.text).join('\n').trim();
       if (!answer) return send(502, { error: 'OpenAI nie zwróciło tekstu. Spróbuj skrócić polecenie.' });
-      return send(200, { answer, incomplete: result.status === 'incomplete', abbreviated });
+      if (isDialogue) {
+        const parsed = parseDialogue(answer);
+        if (!parsed) return send(502, { error: 'Szkic dialogu jest niepełny. Spróbuj wybrać krótszą scenę.' });
+        return send(200, { answer: parsed.answer, dialogue: parsed.draft, incomplete: result.status === 'incomplete' });
+      }
+      return send(200, { answer, incomplete: result.status === 'incomplete', abbreviated: false });
     }
     return send(404, { error: 'Nie znaleziono zasobu.' });
   } catch (error) {
