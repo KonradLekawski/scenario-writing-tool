@@ -55,10 +55,29 @@ Włącz **Skupienie** na czas pracy nad jedną sceną. Zapisz konkretny cel, np.
 
 Możesz zastosować własną regułę „jeśli utknę, otworzę jeden wątek, zapiszę decyzję i wrócę do sceny”. Badania nad planami „jeśli–to” wspierają formę tej reguły. Skuteczność konkretnego przepływu pracy w aplikacji wymaga osobnego pomiaru. [Gollwitzer i Sheeran, 2006](https://doi.org/10.1016/S0065-2601(06)38002-1)
 
-Biblioteka startowa zawiera 20 motywów z istniejących dzieł. Każdy ma źródło, krótką parafrazę i pytanie pomagające użyć mechanizmu we własnej grze. Biblioteka działa bez klucza OpenAI. Kolekcję można rozbudować w `public/inspiration-data.js`.
+Biblioteka zawiera 86 kart opartych na 53 dziełach i wydaniach źródłowych. Każda karta omawia sytuację, eskalację i punkt zwrotny oraz proponuje do wykorzystania decyzję gracza z konsekwencją. Wyszukiwanie obejmuje całą kartę, a szybka podpowiedź otwiera od razu jej analizę. Nowe karty dodawaj do `public/inspiration-expanded.js`. Biblioteka działa bez klucza OpenAI.
 
 ## Dialogi i audyt fabuły
 
 **Napisz szkic dialogu** korzysta ze stylu wybranego w asystencie, otwartego rozdziału i opisu postaci. Wskazówki mogą określać rozmówców, stawkę i to, co każda strona ukrywa.
 
 **Wykryj poważne problemy w fabule** prosi model o wskazanie wagi, miejsca, przesłanek i możliwej poprawki. Dla długich projektów serwer zachowuje kolejność i przekazuje dostępne fragmenty z początku oraz końca rozdziałów. Interfejs oznacza skróconą analizę. Raport jest materiałem do redakcji. Model może przeoczyć problem lub zinterpretować celową niejasność jako sprzeczność.
+
+## Kopia zdalna przez folder synchronizacji
+
+W aplikacji otwórz **Kopia zdalna**. Utwórz prywatny folder w swoim kliencie synchronizacji i dodaj pełną ścieżkę w `.env`:
+
+```dotenv
+SCENARIO_BACKUP_DIR="/pełna/ścieżka/do/folderu/Scenariusz"
+```
+
+Po ponownym uruchomieniu serwer zapisuje `scenariusz-backup.json` w tym folderze przy każdym udanym zapisie projektu. Przycisk **Zapisz kopię teraz** wykonuje kopię także bez nowych zmian. Plik obejmuje projekty i notatki. Zapis lokalny działa osobno i pozostaje źródłem danych. Klient synchronizacji odpowiada za przesłanie kopii do chmury. Aby odtworzyć projekt z kopii, użyj procedury przywracania `data/workspace.json` opisanej wyżej. [Google Drive na komputerze](https://support.google.com/drive/answer/10838124)
+
+## Raport pracy
+
+**Raport pracy** pokazuje sugestie wynikające z obecnego stanu scenariusza, np. rozdziały bez treści, znaczniki zadań, identyczne dłuższe akapity między rozdziałami oraz brakujące relacje. Możesz osobno włączyć pomiar własnej aktywności. Po włączeniu aplikacja przechowuje dzienne sumy per projekt w pamięci tej przeglądarki i pokazuje ostatnie 30 dni oraz porównanie dwóch tygodni.
+
+- Czas edycji to suma odstępów między kolejnymi edycjami tekstu do 45 sekund. Czytanie, rozmyślanie bez edycji i czas poza kartą nie wchodzą do tej sumy.
+- Nowa sesja zaczyna się po 15 minutach bez rejestrowanej aktywności. Wklejony tekst wpływa na przyrost słów tak samo jak tekst wpisany ręcznie.
+- Raport mierzy przejścia po edycji, użycie inspiracji, odkładanie pomysłów, wygenerowane szkice dialogów i wykonane audyty. Sugestie łączą te sygnały ze stanem projektu. Progi i okna czasowe są umownymi parametrami produktu.
+- Telemetria nie jest częścią eksportu ani kopii zdalnej. Aplikacja nie zachowuje treści w historii pomiaru. Wyłączenie zatrzymuje zbieranie, a przycisk usuwania czyści historię bieżącego projektu.

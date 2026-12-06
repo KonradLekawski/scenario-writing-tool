@@ -1,3 +1,4 @@
+import { setupProductivity } from './productivity.js';
 import { setupInspiration } from './writing-tools.js';
 import { formatShortcut, setupCommands } from './commands.js';
 import { renderOutline } from './outline.js';
@@ -34,6 +35,34 @@ let reply;
 let create;
 let focusing = false;
 
+const productivity = setupProductivity(() => ({ project: active(), focusing }));
+$('productivity-open').addEventListener('click', productivity.open);
+
+function renderBackup(status) {
+  const labels = {
+    pending: 'Kopia synchronizowana przy następnym zapisie',
+    written: 'Kopia zapisana w folderze synchronizacji',
+    error: 'Nie udało się zapisać kopii synchronizowanej',
+  };
+  $('backup-status').hidden = !labels[status];
+  $('backup-status').textContent = labels[status] || '';
+  $('backup-detail').textContent = labels[status] || 'Folder synchronizacji nie jest skonfigurowany.';
+  $('backup-retry').hidden = !labels[status];
+}
+
+$('backup-open').addEventListener('click', () => $('backup-dialog').showModal());
+$('backup-close').addEventListener('click', () => $('backup-dialog').close());
+$('backup-retry').addEventListener('click', async () => {
+  $('backup-retry').disabled = true;
+  try {
+    if (await save()) renderBackup((await api('/api/backup', 'POST', {})).backup);
+  } catch {
+    renderBackup('error');
+  } finally {
+    $('backup-retry').disabled = false;
+  }
+});
+
 function keepNote(title, body) {
   const project = active();
   if (!project) return;
@@ -42,11 +71,16 @@ function keepNote(title, body) {
   if (view === 'notes') render();
 }
 
-const openInspiration = setupInspiration(keepNote);
+const showInspiration = setupInspiration(keepNote);
+const openInspiration = (quick = false) => {
+  productivity.record('inspiration');
+  showInspiration(quick);
+};
 $('motif-open').addEventListener('click', () => openInspiration());
 $('focus-motif').addEventListener('click', () => openInspiration(true));
 $('focus-capture').addEventListener('click', () => {
   openCreator('Odłóż pomysł do notatek', title => {
+    productivity.record('ideas');
     keepNote(title, '');
     requestAnimationFrame(() => $('editor').querySelector('.manuscript')?.focus());
   }, 'Zapisz w notatkach');
@@ -61,6 +95,7 @@ function updateFocusLayout() {
 
 function toggleFocus() {
   if (!active()) return;
+  productivity.interrupt();
   focusing = !focusing;
   if (focusing && view !== 'chapters') view = 'story';
   if (focusing && view === 'chapters' && !active().chapters.length) view = 'story';
@@ -84,6 +119,8 @@ $('open-commands').addEventListener('click', openCommands);
 $('open-commands').querySelector('kbd').textContent = formatShortcut('Mod+K');
 
 function showSection(section) {
+  if (section !== view) productivity.record('switch');
+  productivity.interrupt();
   if (section !== 'story' && section !== 'chapters') focusing = false;
   view = section;
   render();
@@ -118,6 +155,7 @@ function getCommands() {
       { id: 'assistant', label: 'Przejdź do asystenta fabuły', detail: 'Wskazówki dla asystenta', run: () => showAssistant() },
       { id: 'draft-dialogue', label: 'Napisz szkic dialogu', detail: 'Asystent fabuły', run: () => showAssistant('dialogue') },
       { id: 'story-audit', label: 'Wykryj poważne problemy w fabule', detail: 'Audyt spójności całego projektu', run: () => showAssistant('audit') },
+      { id: 'productivity', label: 'Raport pracy', detail: 'Metryki i sugestie produktywności', run: productivity.open },
       { id: 'export', label: 'Pobierz kopię projektów', detail: 'Eksport JSON', run: () => $('export').click() },
     ],
     Object.entries(titles).map(([section, title]) => ({
@@ -176,6 +214,7 @@ function save() {
         $('save-status').textContent = 'Zapisywanie…';
         const result = await api('/api/workspace', 'PUT', { version, projects });
         version = result.version;
+        renderBackup(result.backup);
         saved = revision;
       }
       $('save-status').textContent = 'Zapisano lokalnie';
@@ -227,6 +266,7 @@ function newProject() {
 }
 $('new-project').addEventListener('click', newProject);
 $('project-list').addEventListener('change', event => {
+  productivity.interrupt();
   focusing = false;
   projectId = event.target.value;
   localStorage.setItem('scenarioProject', projectId);
@@ -508,6 +548,7 @@ $('assist').addEventListener('submit', async event => {
   try {
     if (!await save()) throw new Error('Zapisz projekt przed wysłaniem pytania.');
     const result = await api('/api/assist', 'POST', { project, chapter: item?.id, mode, prompt, style: $('dialogue-style').value });
+    if (projectId === project && (mode === 'dialogue' || mode === 'audit')) productivity.record(mode);
     if (projectId === project) reply = { project, chapter: item?.id, title, answer: result.answer };
     $('ai-status').textContent = [
       result.incomplete ? 'OpenAI zwróciło częściową odpowiedź.' : '',
@@ -536,6 +577,7 @@ function render() {
   $('project-list').disabled = !project;
   $('export').disabled = !project;
   $('focus-toggle').disabled = !project;
+  $('productivity-open').disabled = !project;
   $('motif-open').disabled = !project;
   $('focus-goal').value = project?.focus?.goal || '';
   $('focus-next').value = project?.focus?.next || '';
@@ -557,7 +599,9 @@ function render() {
 }
 
 try {
-  ({ projects, version, ai } = await api('/api/workspace'));
+  const workspace = await api('/api/workspace');
+  ({ projects, version, ai } = workspace);
+  renderBackup(workspace.backup);
   const previous = localStorage.getItem('scenarioProject');
   projectId = projects.some(item => item.id === previous) ? previous : projects[0]?.id;
   $('new-project').disabled = false;

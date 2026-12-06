@@ -2,10 +2,12 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 
 import { readFileSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 
 const directory = process.env.SCENARIO_DATA_DIR || fileURLToPath(new URL('./data/', import.meta.url));
 const file = join(directory, 'workspace.json');
+const backupDirectory = process.env.SCENARIO_BACKUP_DIR?.trim();
+let backupState = backupDirectory ? 'pending' : 'off';
 const key = process.env.OPENAI_API_KEY;
 const port = Number(process.env.PORT || 4173);
 const modes = {
@@ -24,6 +26,8 @@ const dialogueStyles = {
   formal: 'formalny, z wyraźną hierarchią',
 };
 const assets = {
+  '/inspiration-expanded.js': ['inspiration-expanded.js', 'text/javascript'],
+  '/productivity.js': ['productivity.js', 'text/javascript'],
   '/writing-tools.js': ['writing-tools.js', 'text/javascript'],
   '/inspiration-data.js': ['inspiration-data.js', 'text/javascript'],
   '/': ['index.html', 'text/html'],
@@ -36,6 +40,25 @@ const assets = {
   '/commands.css': ['commands.css', 'text/css'],
   '/style.css': ['style.css', 'text/css'],
 };
+
+function writeBackup(workspace) {
+  if (!backupDirectory) return backupState;
+  let temporary;
+  try {
+    const target = join(backupDirectory, 'scenariusz-backup.json');
+    if (!isAbsolute(backupDirectory) || resolve(backupDirectory) === resolve(directory)) {
+      throw new Error('Invalid backup directory');
+    }
+    // Require an existing directory so an unmounted cloud volume cannot become a local stand-in.
+    temporary = target + '.tmp';
+    writeFileSync(temporary, JSON.stringify(workspace, null, 2), { mode: 0o600 });
+    renameSync(temporary, target);
+    backupState = 'written';
+  } catch {
+    backupState = 'error';
+  }
+  return backupState;
+}
 
 function load() {
   try {
@@ -122,7 +145,10 @@ const server = http.createServer(async (request, response) => {
       });
       return response.end(readFileSync(new URL(`./public/${asset}`, import.meta.url)));
     }
-    if (method === 'GET' && path === '/api/workspace') return send(200, { ...load(), ai: Boolean(key) });
+    if (method === 'GET' && path === '/api/workspace') return send(200, { ...load(), ai: Boolean(key), backup: backupState });
+    if (method === 'POST' && path === '/api/backup') {
+      return send(200, { backup: writeBackup(load()) });
+    }
     if (method === 'PUT' && path === '/api/workspace') {
       const data = await body(request);
       if (!data || !valid(data.projects)) return send(400, { error: 'Nieprawidłowa struktura scenariusza.' });
@@ -134,7 +160,7 @@ const server = http.createServer(async (request, response) => {
       mkdirSync(directory, { recursive: true, mode: 0o700 });
       writeFileSync(file + '.tmp', JSON.stringify({ version, projects: data.projects }, null, 2), { mode: 0o600 });
       renameSync(file + '.tmp', file);
-      return send(200, { version });
+      return send(200, { version, backup: writeBackup({ version, projects: data.projects }) });
     }
     if (method === 'POST' && path === '/api/assist') {
       if (!key) return send(503, { error: 'Dodaj OPENAI_API_KEY w pliku .env i uruchom serwer ponownie.' });

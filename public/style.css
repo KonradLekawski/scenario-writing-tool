@@ -154,3 +154,17 @@ dialog .actions { justify-content: end; margin-top: 8px; }
   #focus-bar { grid-template-columns: minmax(0, 1fr); }
   .top-actions { flex-wrap: wrap; }
 }
+
+#motif-results details { margin: 10px 0; }
+#motif-results summary { color: var(--accent); cursor: pointer; }
+#motif-results details p { margin: 10px 0; }
+#productivity { width: min(94vw, 680px); max-height: 85dvh; }
+#productivity-metrics { display: grid; grid-template-columns: 1fr auto; gap: 5px 16px; }
+#productivity-metrics dd { margin: 0; font-variant-numeric: tabular-nums; }
+#productivity-insights { padding-left: 1.15rem; }
+#productivity-insights li { margin-bottom: 8px; }
+.analytics-toggle { display: flex; gap: 8px; align-items: center; }
+.analytics-toggle input { width: auto; }
+#backup-status { color: #e1e9f2; font-size: .82rem; }
+#backup-dialog { width: min(94vw, 560px); }
+#backup-dialog code { overflow-wrap: anywhere; }

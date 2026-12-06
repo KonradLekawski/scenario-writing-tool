@@ -21,14 +21,25 @@ export function setupInspiration(keep) {
   let saved;
   let snapshot;
 
-  function card([title, kind, work, url, summary, question]) {
+  function card([title, kind, work, url, summary, question, turn, game]) {
     const node = document.createElement('article');
     const heading = document.createElement('h3');
     heading.textContent = title;
     const context = document.createElement('p');
     context.textContent = kind + ' · ' + summary;
-    const prompt = document.createElement('p');
-    prompt.textContent = question;
+    const details = document.createElement('details');
+    details.open = mode === 'one';
+    const overview = document.createElement('summary');
+    overview.textContent = turn ? 'Rozwiń analizę wątku' : 'Pytanie do sceny';
+    details.append(overview);
+    for (const [label, text] of [['Mechanizm i eskalacja', turn], ['Decyzja gracza', game], ['Pytanie do sceny', question]]) {
+      if (!text) continue;
+      const paragraph = document.createElement('p');
+      const heading = document.createElement('strong');
+      heading.textContent = label;
+      paragraph.append(heading, document.createElement('br'), text);
+      details.append(paragraph);
+    }
     const source = document.createElement('a');
     source.href = url;
     source.target = '_blank';
@@ -39,12 +50,12 @@ export function setupInspiration(keep) {
     save.textContent = saved.has(title) ? 'Zapisano' : 'Zachowaj w notatkach';
     save.disabled = saved.has(title);
     save.addEventListener('click', () => {
-      keep(title, [question, summary, work, url].join('\n\n'));
+      keep(title, [summary, turn, game, question, work, url].filter(Boolean).join('\n\n'));
       saved.add(title);
       save.disabled = true;
       save.textContent = 'Zapisano';
     });
-    node.append(heading, context, prompt, source, save);
+    node.append(heading, context, details, source, save);
     return node;
   }
 
