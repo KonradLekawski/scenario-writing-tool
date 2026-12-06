@@ -100,3 +100,35 @@ dialog .actions { justify-content: end; margin-top: 8px; }
   .nav-entry { width: auto; }
   .pair { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
+
+.top { position: sticky; z-index: 3; top: 0; }
+.command-trigger {
+  align-items: center;
+  display: flex;
+  gap: 18px;
+  justify-content: space-between;
+  min-width: min(27vw, 320px);
+  text-align: left;
+}
+.command-trigger kbd {
+  background: #344967;
+  border: 1px solid #78889b;
+  border-radius: 4px;
+  font: inherit;
+  font-size: .73rem;
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+.nav-entry { display: flex; align-items: center; gap: 10px; }
+.nav-icon { color: var(--accent); width: 1.2em; text-align: center; }
+#editor:focus { outline: none; }
+#editor :is(input, textarea, select), #assistant-title { scroll-margin-block: 85px 1rem; }
+.relationship-map-container { margin-bottom: 22px; }
+@media (max-width: 760px) {
+  .command-trigger { min-width: auto; gap: 6px; }
+  .command-trigger span { display: none; }
+}
+@media (max-width: 480px) {
+  .top { gap: 6px; flex-wrap: wrap; }
+  .top-actions { flex: 1 1 100%; justify-content: space-between; }
+}

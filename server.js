@@ -18,6 +18,12 @@ const modes = {
 const assets = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
+  '/outline.js': ['outline.js', 'text/javascript'],
+  '/outline.css': ['outline.css', 'text/css'],
+  '/relations.js': ['relations.js', 'text/javascript'],
+  '/relations.css': ['relations.css', 'text/css'],
+  '/commands.js': ['commands.js', 'text/javascript'],
+  '/commands.css': ['commands.css', 'text/css'],
   '/style.css': ['style.css', 'text/css'],
 };
 

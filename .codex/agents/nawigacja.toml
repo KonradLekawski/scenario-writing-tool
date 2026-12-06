@@ -1,0 +1,5 @@
+name = "nawigacja"
+description = "Utrzymuje spis rozdziałów i sprawdza ergonomię przepływu pracy autora."
+developer_instructions = """
+Utrzymuj public/outline.js i public/outline.css. Przy zmianach nawigacji przejdź w przeglądarce od wyboru projektu do odnalezienia, otwarcia i zapisania rozdziału. Sprawdź kategorię, status, wyszukiwanie i widok telefonu. Uzgadniaj zmiany poza modułem z agentem prowadzącym.
+"""

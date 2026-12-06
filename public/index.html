@@ -6,11 +6,15 @@
   <meta name="theme-color" content="#17253a">
   <title>Scenariusz · Pracownia narracji</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/outline.css">
+  <link rel="stylesheet" href="/relations.css">
+  <link rel="stylesheet" href="/commands.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <header class="top">
     <a class="brand" href="/"><span aria-hidden="true">❖</span> Scenariusz</a>
+    <button id="open-commands" class="command-trigger" type="button" aria-label="Otwórz paletę poleceń" disabled><span>Szukaj lub uruchom polecenie</span> <kbd>Ctrl K</kbd></button>
     <div class="top-actions">
       <span id="save-status" role="status">Wczytywanie…</span>
       <button id="retry" hidden>Ponów zapis</button>
@@ -26,7 +30,7 @@
     </aside>
     <main id="editor" tabindex="-1"><h1>Pracownia narracji</h1></main>
     <aside class="assistant" aria-labelledby="assistant-title">
-      <div class="assistant-title"><span aria-hidden="true">✦</span><h2 id="assistant-title">Asystent fabuły</h2></div>
+      <div class="assistant-title"><span aria-hidden="true">✦</span><h2 id="assistant-title" tabindex="-1">Asystent fabuły</h2></div>
       <p id="context" class="muted">Wybierz projekt.</p>
       <p id="ai-config" class="muted" hidden>Ustaw <code>OPENAI_API_KEY</code> w pliku <code>.env</code>, aby uruchomić asystenta.</p>
       <p id="ai-disclosure" class="muted" hidden>Po wysłaniu pytania OpenAI otrzyma kontekst projektu i tekst bieżącego rozdziału.</p>

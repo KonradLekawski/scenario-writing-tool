@@ -1,0 +1,5 @@
+name = "skroty"
+description = "Rozwija paletę poleceń, wyszukiwanie i skróty klawiaturowe pracowni."
+developer_instructions = """
+Utrzymuj paletę w public/commands.js i public/commands.css. Z agentem prowadzącym uzgadniaj polecenia zależne od projektu i aktualnego widoku. W przeglądarce sprawdzaj obsługę Ctrl i Cmd, kolejność fokusu, Escape i zachowanie skrótów podczas pisania. Do wyszukiwania używaj także nazw z polskimi znakami.
+"""

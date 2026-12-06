@@ -1,3 +1,7 @@
+import { formatShortcut, setupCommands } from './commands.js';
+import { renderOutline } from './outline.js';
+import { renderRelationshipMap } from './relations.js';
+
 const $ = id => document.getElementById(id);
 const make = (tag, text, className) => {
   const element = document.createElement(tag);
@@ -27,6 +31,66 @@ let saving;
 let busy = false;
 let reply;
 let create;
+
+const { open: openCommands } = setupCommands(getCommands);
+$('open-commands').addEventListener('click', openCommands);
+$('open-commands').querySelector('kbd').textContent = formatShortcut('Mod+K');
+
+function showSection(section) {
+  view = section;
+  render();
+  $('editor').focus();
+}
+
+function showChapter(chapter) {
+  chapterId = chapter.id;
+  if (filter && chapter.category.trim() !== filter) filter = '';
+  reply = undefined;
+  showSection('chapters');
+}
+
+function getCommands() {
+  if ($('open-commands').disabled) return [];
+  const commands = [
+    { id: 'new-project', label: 'Utwórz projekt', detail: 'Projekty', run: newProject },
+  ];
+  const project = active();
+  if (!project) return commands;
+  return commands.concat(
+    [
+      { id: 'save', label: 'Zapisz teraz', detail: 'Zapis lokalny', shortcut: 'Mod+S', run: save },
+      { id: 'new-chapter', label: 'Dodaj rozdział', detail: 'Spis rozdziałów', shortcut: 'Mod+Shift+Enter', run: () => newChapter(project) },
+      { id: 'write', label: 'Przejdź do pisania', detail: 'Ustaw kursor w edytorze', shortcut: 'Mod+Shift+Y', run: () => {
+        if (view !== 'chapters' || !chapter()) showSection('story');
+        $('editor').querySelector('.manuscript')?.focus();
+      } },
+      { id: 'assistant', label: 'Przejdź do asystenta fabuły', detail: 'Wskazówki dla asystenta', run: () => {
+        const panel = $('assistant-title');
+        panel.scrollIntoView({ block: 'center' });
+        (ai ? $('prompt') : panel).focus({ preventScroll: true });
+      } },
+      { id: 'export', label: 'Pobierz kopię projektów', detail: 'Eksport JSON', run: () => $('export').click() },
+    ],
+    Object.entries(titles).map(([section, title]) => ({
+      id: 'section-' + section, label: title, detail: 'Sekcja projektu', run: () => showSection(section),
+    })),
+    project.chapters.map((item, index) => ({
+      id: 'chapter-' + item.id,
+      label: item.title || 'Bez tytułu',
+      detail: ['Rozdział ' + (index + 1), item.category, item.status].filter(Boolean).join(' · '),
+      run: () => showChapter(item),
+    })),
+    project.characters.map(item => ({
+      id: 'character-' + item.id,
+      label: item.name || 'Bez imienia',
+      detail: ['Postać', item.role].filter(Boolean).join(' · '),
+      run: () => {
+        showSection('characters');
+        document.getElementById('character-' + item.id)?.querySelector('input').focus();
+      },
+    })),
+  );
+}
 
 const active = () => projects.find(project => project.id === projectId);
 const chapter = () => active()?.chapters.find(item => item.id === chapterId);
@@ -165,6 +229,15 @@ function editorHeader(parent, name, action) {
   parent.append(header);
 }
 
+function newChapter(project) {
+  openCreator('Nowy rozdział', title => {
+    chapterId = id();
+    project.chapters.push({ id: chapterId, title, category: filter, status: 'Szkic', body: '' });
+    view = 'chapters';
+    reply = undefined;
+  });
+}
+
 function renderNavigation(project) {
   const nav = $('sections');
   const outline = $('outline');
@@ -173,49 +246,26 @@ function renderNavigation(project) {
   if (!project) return;
   const marks = ['◈', '▤', '♙', '⌘', '▧'];
   Object.entries(titles).forEach(([key, title], index) => {
-    const entry = button(`${marks[index]}   ${title}`, () => {
-      view = key;
-      render();
-    }, 'nav-entry');
+    const entry = button('', () => showSection(key), 'nav-entry');
+    const icon = make('span', marks[index], 'nav-icon');
+    icon.setAttribute('aria-hidden', 'true');
+    entry.append(icon, make('span', title));
     if (view === key) entry.setAttribute('aria-current', 'page');
     nav.append(entry);
   });
-  const toolbar = make('div', '', 'section-title');
-  toolbar.append(make('span', 'Spis rozdziałów'), button('+', () => {
-    openCreator('Nowy rozdział', title => {
-      chapterId = id();
-      project.chapters.push({ id: chapterId, title, category: filter, status: 'Szkic', body: '' });
-      view = 'chapters';
-    });
-  }, 'add-chapter'));
-  toolbar.lastChild.setAttribute('aria-label', 'Nowy rozdział');
-  outline.append(toolbar);
-  const categories = [...new Set(project.chapters.map(item => item.category.trim()).filter(Boolean))];
+  const categories = project.chapters.map(item => item.category.trim());
   if (!categories.includes(filter)) filter = '';
-  if (categories.length) {
-    const select = make('select');
-    select.setAttribute('aria-label', 'Filtr kategorii');
-    selectOptions(select, [['', 'Wszystkie kategorie'], ...categories.map(value => [value, value])], filter);
-    select.addEventListener('change', () => {
-      filter = select.value;
+  outline.append(renderOutline(project, {
+    chapterId, view, filter,
+    onSelect: selected => showChapter(project.chapters.find(item => item.id === selected)),
+    onCreate: () => newChapter(project),
+    onFilter: category => {
+      filter = category;
       if (filter && chapter()?.category.trim() !== filter) chapterId = undefined;
       render();
-    });
-    outline.append(select);
-  }
-  project.chapters.forEach((item, index) => {
-    if (filter && item.category.trim() !== filter) return;
-    const entry = button('', () => {
-      chapterId = item.id;
-      view = 'chapters';
-      reply = undefined;
-      render();
-    }, 'chapter-link');
-    entry.append(make('span', String(index + 1).padStart(2, '0')), make('span', item.title || 'Bez tytułu'));
-    if (view === 'chapters' && chapterId === item.id) entry.setAttribute('aria-current', 'true');
-    outline.append(entry);
-  });
-  if (!project.chapters.length) outline.append(make('p', 'Dodaj pierwszy rozdział.', 'muted'));
+      $('outline').querySelector('select')?.focus();
+    },
+  }));
 }
 
 function renderStory(main, project) {
@@ -257,7 +307,8 @@ function renderChapters(main, project) {
   metadata.append(field('Kategoria / wątek', item, 'category', { placeholder: 'Np. wątek główny', after: () => {
     if (filter) filter = item.category.trim();
     renderNavigation(project);
-  } }), field('Status', item, 'status', { entries: ['Szkic', 'Do redakcji', 'Gotowy'].map(value => [value, value]) }));
+  } }), field('Status', item, 'status', { entries: ['Szkic', 'Do redakcji', 'Gotowy'].map(value => [value, value]),
+    after: () => renderNavigation(project), }));
   main.append(metadata, field('Scenariusz', item, 'body', {
     rows: 15, className: 'manuscript', placeholder: 'Opisz sceny, dialogi i decyzje gracza…',
   }), remove('Usuń rozdział', () => {
@@ -278,6 +329,7 @@ function renderCards(main, project, section) {
   for (const item of items) {
     const card = make('article', '', 'sheet');
     if (isCharacter) {
+      card.id = 'character-' + item.id;
       const row = make('div', '', 'pair');
       row.append(field('Imię', item, 'name'), field('Rola', item, 'role', { placeholder: 'Np. sojusznik' }));
       card.append(row, field('Motywacja i historia', item, 'bio', { rows: 4 }));
@@ -300,6 +352,15 @@ function renderRelations(main, project) {
   if (!project.relations.length) main.append(make('p', people.length < 2 ?
     'Dodaj co najmniej dwie postacie, aby opisać ich relację.' : 'Dodaj relację między postaciami.', 'muted'));
   const name = character => people.find(item => item.id === character)?.name || 'Bez imienia';
+  const cards = new Map();
+  const map = make('div', '', 'relationship-map-container');
+  main.append(map);
+  const drawMap = () => {
+    map.replaceChildren(renderRelationshipMap(project, linkId => {
+      const field = cards.get(linkId)?.querySelector('input');
+      field?.focus();
+    }));
+  };
   for (const link of project.relations) {
     const card = make('article', '', 'sheet');
     const heading = make('h2', '', 'connection');
@@ -309,19 +370,25 @@ function renderRelations(main, project) {
       selectOptions(row.children[0].lastChild, people.filter(item => item.id !== link.to).map(item => [item.id, name(item.id)]), link.from);
       selectOptions(row.children[1].lastChild, people.filter(item => item.id !== link.from).map(item => [item.id, name(item.id)]), link.to);
     };
-    row.append(field('Od postaci', link, 'from', { entries: [], after: editEndpoints }),
-      field('Do postaci', link, 'to', { entries: [], after: editEndpoints }));
+    const updateEndpoints = () => {
+      editEndpoints();
+      drawMap();
+    };
+    row.append(field('Od postaci', link, 'from', { entries: [], after: updateEndpoints }),
+      field('Do postaci', link, 'to', { entries: [], after: updateEndpoints }));
     editEndpoints();
     const reverse = button('Odwróć kierunek', () => {
       [link.from, link.to] = [link.to, link.from];
-      editEndpoints();
+      updateEndpoints();
       mutate();
     });
     const actions = make('div', '', 'actions');
     actions.append(reverse, remove('Usuń relację', () => project.relations.splice(project.relations.indexOf(link), 1)));
-    card.append(heading, row, field('Nazwa relacji', link, 'label'), field('Jak ta relacja wpływa na fabułę?', link, 'note', { rows: 3 }), actions);
+    card.append(heading, row, field('Nazwa relacji', link, 'label', { after: drawMap }), field('Jak ta relacja wpływa na fabułę?', link, 'note', { rows: 3 }), actions);
+    cards.set(link.id, card);
     main.append(card);
   }
+  drawMap();
 }
 
 function renderAssistant() {
@@ -406,6 +473,7 @@ try {
   const previous = localStorage.getItem('scenarioProject');
   projectId = projects.some(item => item.id === previous) ? previous : projects[0]?.id;
   $('new-project').disabled = false;
+  $('open-commands').disabled = false;
   $('save-status').textContent = 'Zapis lokalny';
   render();
 } catch (error) {

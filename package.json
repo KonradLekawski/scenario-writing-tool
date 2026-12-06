@@ -1,1 +1,12 @@
-{"name":"scenario-writing-tool","private":true,"type":"module","engines":{"node":">=22"},"scripts":{"start":"node --env-file-if-exists=.env server.js","check":"node --check server.js && node --check public/app.js"}}
+{
+  "name": "scenario-writing-tool",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "check": "node --check server.js && node --check public/app.js && node --check public/outline.js && node --check public/relations.js && node --check public/commands.js"
+  }
+}
