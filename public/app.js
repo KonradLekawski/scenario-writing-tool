@@ -34,6 +34,7 @@ let busy = false;
 let reply;
 let create;
 let focusing = false;
+let importing = false;
 
 const productivity = setupProductivity(() => ({ project: active(), focusing }));
 $('productivity-open').addEventListener('click', productivity.open);
@@ -60,6 +61,52 @@ $('backup-retry').addEventListener('click', async () => {
     renderBackup('error');
   } finally {
     $('backup-retry').disabled = false;
+  }
+});
+
+$('backup-dialog').addEventListener('cancel', event => {
+  if (importing) event.preventDefault();
+});
+
+$('import-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const file = $('import-file').files[0];
+  const status = $('import-status');
+  if (!file || importing) return;
+  if (file.size > 4_000_000) {
+    status.textContent = 'Plik przekracza limit 4 MB.';
+    return;
+  }
+  importing = true;
+  $('backup-close').disabled = true;
+  $('backup-retry').disabled = true;
+  $('import-file').disabled = true;
+  $('import-submit').disabled = true;
+  status.textContent = 'Sprawdzanie kopii…';
+  try {
+    let source;
+    try {
+      source = JSON.parse(await file.text());
+    } catch {
+      throw new Error('Wybierz poprawny plik JSON.');
+    }
+    if (!Array.isArray(source?.projects)) throw new Error('W pliku brakuje listy projektów.');
+    if (!await save()) throw new Error('Najpierw zapisz bieżące zmiany.');
+    const result = await api('/api/workspace/import', 'POST', { version, projects: source.projects });
+    ({ version, projects } = result);
+    projectId ??= projects[0]?.id;
+    renderBackup(result.backup);
+    $('import-form').reset();
+    status.textContent = `Dodane projekty: ${result.added}. Kopie projektów z różnicami: ${result.copied}. Pominięte identyczne projekty: ${result.skipped}.`;
+    render();
+  } catch (error) {
+    status.textContent = error.message || 'Nie udało się odczytać kopii.';
+  } finally {
+    importing = false;
+    $('backup-close').disabled = false;
+    $('backup-retry').disabled = false;
+    $('import-file').disabled = false;
+    $('import-submit').disabled = false;
   }
 });
 
@@ -156,6 +203,10 @@ function getCommands() {
       { id: 'draft-dialogue', label: 'Napisz szkic dialogu', detail: 'Asystent fabuły', run: () => showAssistant('dialogue') },
       { id: 'story-audit', label: 'Wykryj poważne problemy w fabule', detail: 'Audyt spójności całego projektu', run: () => showAssistant('audit') },
       { id: 'productivity', label: 'Raport pracy', detail: 'Metryki i sugestie produktywności', run: productivity.open },
+      { id: 'resume', label: 'Wróć do ostatniego rozdziału', detail: chapter()?.title || 'Spis rozdziałów', run: () => {
+        if (chapter()) showChapter(chapter());
+        else showSection('chapters');
+      } },
       { id: 'export', label: 'Pobierz kopię projektów', detail: 'Eksport JSON', run: () => $('export').click() },
     ],
     Object.entries(titles).map(([section, title]) => ({
@@ -181,6 +232,31 @@ function getCommands() {
 
 const active = () => projects.find(project => project.id === projectId);
 const chapter = () => active()?.chapters.find(item => item.id === chapterId);
+const positionKey = project => 'scenario-position:' + project.id;
+
+function restorePosition(project) {
+  view = 'story';
+  chapterId = undefined;
+  filter = '';
+  if (!project) return;
+  let previous;
+  try {
+    previous = JSON.parse(localStorage.getItem(positionKey(project)));
+  } catch {
+    return;
+  }
+  if (!previous) return;
+  if (Object.hasOwn(titles, previous.view)) view = previous.view;
+  chapterId = project.chapters.find(item => item.id === previous.chapterId)?.id;
+  if (typeof previous.filter === 'string' &&
+      project.chapters.some(item => item.category.trim() === previous.filter)) filter = previous.filter;
+}
+
+function rememberPosition(project) {
+  if (!project) return;
+  localStorage.setItem('scenarioProject', project.id);
+  localStorage.setItem(positionKey(project), JSON.stringify({ view, chapterId, filter }));
+}
 const selectOptions = (select, entries, value) => {
   select.replaceChildren(...entries.map(([key, text]) => new Option(text, key)));
   select.value = value;
@@ -269,10 +345,7 @@ $('project-list').addEventListener('change', event => {
   productivity.interrupt();
   focusing = false;
   projectId = event.target.value;
-  localStorage.setItem('scenarioProject', projectId);
-  chapterId = undefined;
-  view = 'story';
-  filter = '';
+  restorePosition(active());
   reply = undefined;
   render();
 });
@@ -572,7 +645,6 @@ $('keep-answer').addEventListener('click', () => {
 
 function render() {
   const project = active();
-  if (project) localStorage.setItem('scenarioProject', project.id);
   selectOptions($('project-list'), project ? projects.map(item => [item.id, item.name || 'Bez tytułu']) : [['', 'Brak projektów']], projectId || '');
   $('project-list').disabled = !project;
   $('export').disabled = !project;
@@ -595,6 +667,7 @@ function render() {
   else if (view === 'relations') renderRelations(main, project);
   else renderCards(main, project, view);
   renderNavigation(project);
+  rememberPosition(project);
   renderAssistant();
 }
 
@@ -604,6 +677,7 @@ try {
   renderBackup(workspace.backup);
   const previous = localStorage.getItem('scenarioProject');
   projectId = projects.some(item => item.id === previous) ? previous : projects[0]?.id;
+  restorePosition(active());
   $('new-project').disabled = false;
   $('open-commands').disabled = false;
   $('save-status').textContent = 'Zapis lokalny';

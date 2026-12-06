@@ -1,13 +1,11 @@
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 
-import { readFileSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { createWorkspaceStore, workspaceError, workspaceLimit } from './workspace-store.js';
 
 const directory = process.env.SCENARIO_DATA_DIR || fileURLToPath(new URL('./data/', import.meta.url));
-const file = join(directory, 'workspace.json');
-const backupDirectory = process.env.SCENARIO_BACKUP_DIR?.trim();
-let backupState = backupDirectory ? 'pending' : 'off';
+const workspace = createWorkspaceStore({ directory, backupDirectory: process.env.SCENARIO_BACKUP_DIR?.trim() });
 const key = process.env.OPENAI_API_KEY;
 const port = Number(process.env.PORT || 4173);
 const modes = {
@@ -41,62 +39,25 @@ const assets = {
   '/style.css': ['style.css', 'text/css'],
 };
 
-function writeBackup(workspace) {
-  if (!backupDirectory) return backupState;
-  let temporary;
-  try {
-    const target = join(backupDirectory, 'scenariusz-backup.json');
-    if (!isAbsolute(backupDirectory) || resolve(backupDirectory) === resolve(directory)) {
-      throw new Error('Invalid backup directory');
-    }
-    // Require an existing directory so an unmounted cloud volume cannot become a local stand-in.
-    temporary = target + '.tmp';
-    writeFileSync(temporary, JSON.stringify(workspace, null, 2), { mode: 0o600 });
-    renameSync(temporary, target);
-    backupState = 'written';
-  } catch {
-    backupState = 'error';
-  }
-  return backupState;
-}
-
-function load() {
-  try {
-    return JSON.parse(readFileSync(file, 'utf8'));
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    return { version: 0, projects: [] };
-  }
-}
-
-function valid(projects) {
-  const strings = (item, fields) => item && fields.every(field => typeof item[field] === 'string');
-  const unique = items => new Set(items.map(item => item.id)).size === items.length;
-  const collection = (items, fields) => Array.isArray(items) &&
-    items.every(item => strings(item, ['id', ...fields])) && unique(items);
-  return collection(projects, ['name', 'synopsis']) && projects.every(project =>
-    (project.focus === undefined || strings(project.focus, ['goal', 'next']) &&
-      [project.focus.goal, project.focus.next].every(value => value.length <= 240)) &&
-    collection(project.chapters, ['title', 'category', 'status', 'body']) &&
-    collection(project.characters, ['name', 'role', 'bio']) &&
-    collection(project.relations, ['from', 'to', 'label', 'note']) &&
-    collection(project.notes, ['title', 'body']) &&
-    project.relations.every(link => link.from !== link.to &&
-      [link.from, link.to].every(id => project.characters.some(character => character.id === id))));
-}
-
 async function body(request) {
+  if (Number(request.headers['content-length']) > workspaceLimit) {
+    request.resume();
+    throw workspaceError(413, 'Dane przekraczają 4 MB.');
+  }
   const chunks = [];
   let size = 0;
-  for await (const chunk of request) {
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > 4_000_000) throw Object.assign(new Error('Dane przekraczają 4 MB.'), { status: 413 });
+    if (size > workspaceLimit) {
+      request.resume();
+      throw workspaceError(413, 'Dane przekraczają 4 MB.');
+    }
     chunks.push(chunk);
   }
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch {
-    throw Object.assign(new Error('Nieprawidłowy JSON.'), { status: 400 });
+    throw workspaceError(400, 'Nieprawidłowy JSON.');
   }
 }
 
@@ -145,22 +106,17 @@ const server = http.createServer(async (request, response) => {
       });
       return response.end(readFileSync(new URL(`./public/${asset}`, import.meta.url)));
     }
-    if (method === 'GET' && path === '/api/workspace') return send(200, { ...load(), ai: Boolean(key), backup: backupState });
+    if (method === 'GET' && path === '/api/workspace') {
+      return send(200, { ...workspace.load(), ai: Boolean(key), backup: workspace.backup });
+    }
     if (method === 'POST' && path === '/api/backup') {
-      return send(200, { backup: writeBackup(load()) });
+      return send(200, { backup: workspace.writeBackup(workspace.load()) });
     }
     if (method === 'PUT' && path === '/api/workspace') {
-      const data = await body(request);
-      if (!data || !valid(data.projects)) return send(400, { error: 'Nieprawidłowa struktura scenariusza.' });
-      const current = load();
-      if (current.version !== data.version) {
-        return send(409, { error: 'Inna karta zapisała zmiany. Pobierz kopię tej wersji przed odświeżeniem.' });
-      }
-      const version = current.version + 1;
-      mkdirSync(directory, { recursive: true, mode: 0o700 });
-      writeFileSync(file + '.tmp', JSON.stringify({ version, projects: data.projects }, null, 2), { mode: 0o600 });
-      renameSync(file + '.tmp', file);
-      return send(200, { version, backup: writeBackup({ version, projects: data.projects }) });
+      return send(200, workspace.save(await body(request)));
+    }
+    if (method === 'POST' && path === '/api/workspace/import') {
+      return send(200, workspace.importProjects(await body(request)));
     }
     if (method === 'POST' && path === '/api/assist') {
       if (!key) return send(503, { error: 'Dodaj OPENAI_API_KEY w pliku .env i uruchom serwer ponownie.' });
@@ -170,7 +126,7 @@ const server = http.createServer(async (request, response) => {
           data.mode === 'dialogue' && (typeof data.style !== 'string' || !Object.hasOwn(dialogueStyles, data.style))) {
         return send(400, { error: 'Wybierz tryb i wpisz do 3000 znaków.' });
       }
-      const project = load().projects.find(item => item.id === data.project);
+      const project = workspace.load().projects.find(item => item.id === data.project);
       if (!project) return send(404, { error: 'Zapisz projekt przed wysłaniem pytania.' });
       const chapter = project.chapters.find(item => item.id === data.chapter);
       const audit = data.mode === 'audit';

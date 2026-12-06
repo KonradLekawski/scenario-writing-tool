@@ -10,7 +10,7 @@ Wymagany jest Node.js 22 lub nowszy. Aplikacja nie wymaga instalacji paczek.
 npm start
 ```
 
-Otwórz [Scenariusz](http://127.0.0.1:4173). Serwer nasłuchuje na interfejsie lokalnym. Zmiany zapisują się automatycznie w `data/workspace.json`. Przycisk **Pobierz kopię** eksportuje wszystkie projekty, także bieżące zmiany oczekujące na zapis. Aby przywrócić kopię, zatrzymaj serwer, zastąp `data/workspace.json` pobranym plikiem i uruchom aplikację ponownie.
+Otwórz [Scenariusz](http://127.0.0.1:4173). Serwer nasłuchuje na interfejsie lokalnym. Zmiany zapisują się automatycznie w `data/workspace.json`. Przycisk **Pobierz kopię** eksportuje wszystkie projekty, także bieżące zmiany oczekujące na zapis. Aby przywrócić projekty, otwórz **Kopia zdalna → Przywróć projekty z kopii** i wybierz pobrany plik JSON.
 
 ## Asystent fabuły
 
@@ -18,7 +18,7 @@ Skopiuj `.env.example` do `.env`, ustaw `OPENAI_API_KEY` i uruchom serwer ponown
 
 Wybierz poprawki, pomysły, kontrolę spójności, wybory gracza lub własne pytanie. Po kliknięciu **Wyślij do OpenAI** serwer przesyła tytuł projektu, zarys, plan rozdziałów, postacie, relacje i treść otwartego rozdziału. Możesz zachować odpowiedź jako osobną notatkę. Edytor i zapis działają również bez klucza API.
 
-`npm run check` sprawdza składnię serwera i klienta.
+`npm run check` sprawdza składnię serwera i klienta. `npm test` uruchamia testy importu, limitów i kopii.
 
 ## Praca z klawiaturą
 
@@ -27,7 +27,7 @@ Wybierz poprawki, pomysły, kontrolę spójności, wybory gracza lub własne pyt
 - **Cmd/Ctrl+Shift+Y** ustawia kursor w treści rozdziału albo w zarysie fabuły.
 - **Cmd/Ctrl+S** zapisuje zmiany od razu.
 
-W spisie rozdziałów możesz wyszukiwać po tytule, numerze, statusie i kategorii. W widoku **Relacje** strzałki pokazują kierunek powiązań, a wybór połączenia przenosi do jego edycji.
+W spisie rozdziałów możesz wyszukiwać po tytule, numerze, statusie i kategorii. Aplikacja zapamiętuje ostatni widok i otwarty rozdział osobno dla każdego projektu w tej przeglądarce. W palecie poleceń możesz wybrać **Wróć do ostatniego rozdziału**. W widoku **Relacje** strzałki pokazują kierunek powiązań, a wybór połączenia przenosi do jego edycji.
 
 ## Zespół Codex
 
@@ -55,7 +55,7 @@ Włącz **Skupienie** na czas pracy nad jedną sceną. Zapisz konkretny cel, np.
 
 Możesz zastosować własną regułę „jeśli utknę, otworzę jeden wątek, zapiszę decyzję i wrócę do sceny”. Badania nad planami „jeśli–to” wspierają formę tej reguły. Skuteczność konkretnego przepływu pracy w aplikacji wymaga osobnego pomiaru. [Gollwitzer i Sheeran, 2006](https://doi.org/10.1016/S0065-2601(06)38002-1)
 
-Biblioteka zawiera 86 kart opartych na 53 dziełach i wydaniach źródłowych. Każda karta omawia sytuację, eskalację i punkt zwrotny oraz proponuje do wykorzystania decyzję gracza z konsekwencją. Wyszukiwanie obejmuje całą kartę, a szybka podpowiedź otwiera od razu jej analizę. Nowe karty dodawaj do `public/inspiration-expanded.js`. Biblioteka działa bez klucza OpenAI.
+Biblioteka zawiera 86 kart opartych na 53 dziełach i wydaniach źródłowych. Każda karta omawia sytuację, eskalację i punkt zwrotny oraz proponuje do wykorzystania decyzję gracza z konsekwencją. Wyszukiwanie obejmuje całą kartę i premiuje trafienia w tytule wątku lub dzieła. Zawęź bieżący widok po archiwum albo dziele i wybierz trafność lub kolejność alfabetyczną. Szybka podpowiedź otwiera od razu analizę. Rozwiń **Zaplanuj własną scenę**, aby zapisać w notatkach jej cel, przeszkodę, wybór i konsekwencję razem ze źródłem. Nowe karty dodawaj do `public/inspiration-expanded.js`. Biblioteka działa bez klucza OpenAI.
 
 ## Dialogi i audyt fabuły
 
@@ -71,7 +71,7 @@ W aplikacji otwórz **Kopia zdalna**. Utwórz prywatny folder w swoim kliencie s
 SCENARIO_BACKUP_DIR="/pełna/ścieżka/do/folderu/Scenariusz"
 ```
 
-Po ponownym uruchomieniu serwer zapisuje `scenariusz-backup.json` w tym folderze przy każdym udanym zapisie projektu. Przycisk **Zapisz kopię teraz** wykonuje kopię także bez nowych zmian. Plik obejmuje projekty i notatki. Zapis lokalny działa osobno i pozostaje źródłem danych. Klient synchronizacji odpowiada za przesłanie kopii do chmury. Aby odtworzyć projekt z kopii, użyj procedury przywracania `data/workspace.json` opisanej wyżej. [Google Drive na komputerze](https://support.google.com/drive/answer/10838124)
+Po ponownym uruchomieniu serwer zapisuje `scenariusz-backup.json` w tym folderze przy każdym udanym zapisie projektu. Przycisk **Zapisz kopię teraz** wykonuje kopię także bez nowych zmian. Plik obejmuje projekty i notatki. Zapis lokalny działa osobno i pozostaje źródłem danych. Klient synchronizacji odpowiada za przesłanie kopii do chmury. Aby odtworzyć projekty, wybierz plik w tym samym oknie i kliknij **Importuj projekty**. Identyczne projekty są pomijane. Projekt o tym samym identyfikatorze i innej treści jest dodawany jako osobna kopia. Błąd zapisu w folderze synchronizacji można ponowić bez utraty zapisu lokalnego. [Google Drive na komputerze](https://support.google.com/drive/answer/10838124)
 
 ## Raport pracy
 

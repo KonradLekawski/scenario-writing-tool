@@ -82,6 +82,14 @@
     <p id="backup-detail" role="status"></p>
     <p>W prywatnym folderze synchronizowanym przez Google Drive, OneDrive, Dropbox lub iCloud utwórz katalog na kopię. W pliku <code>.env</code> ustaw <code>SCENARIO_BACKUP_DIR</code> na pełną ścieżkę tego katalogu i uruchom serwer ponownie.</p>
     <p>Aplikacja zapisuje tam <code>scenariusz-backup.json</code>. Stan przesłania do chmury sprawdzisz w kliencie synchronizacji.</p>
+    <form id="import-form" class="import-form">
+      <h3>Przywróć projekty z kopii</h3>
+      <p>Wybierz plik JSON pobrany z aplikacji. Import zachowuje obecne projekty.</p>
+      <label for="import-file">Plik kopii (.json)</label>
+      <input id="import-file" type="file" accept=".json,application/json" required>
+      <button id="import-submit" type="submit">Importuj projekty</button>
+      <p id="import-status" role="status"></p>
+    </form>
     <button id="backup-retry" type="button" hidden>Zapisz kopię teraz</button>
   </dialog>
   <dialog id="productivity" aria-labelledby="productivity-title">
